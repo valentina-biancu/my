@@ -4,31 +4,66 @@ This is an engineering screen for connecting My Navigator, product authority and
 
 The older `apps/prevent` source remains untouched by this change because it was still present on GitHub main when inspected. The owner's separate removal/archive must be reconciled before changing deployment paths.
 
-## See it locally
+## Review the existing Shell experience
 
-From the `my` root:
+The default preview now opens the existing Shell demo, preserving its sign-in demonstration, purchase chooser, standalone/Bundle/ended/unavailable scenarios, Records information page, return paths, session-expiry example and sign-out control. It does not replace Shell with the isolated four-link screen.
+
+To review this branch without touching an existing checkout, run these commands from your original `my` repository (only once):
+
+```sh
+git fetch origin
+git worktree add -b review-integration-app ../my-integration-review origin/feat/small-integration-app
+cd ../my-integration-review
+```
+
+If you already created that review worktree, update it there instead:
+
+```sh
+git status --short
+git pull --ff-only origin feat/small-integration-app
+```
+
+The status output should be empty before updating. If it contains changes, preserve those changes and resolve the update separately; do not reset or discard them.
+
+From the review worktree root:
 
 ```sh
 npm run demo --workspace @my/integration
 ```
 
-Open http://127.0.0.1:4310. Stop with Ctrl+C. This preview needs no external services or additional package dependencies. It listens only on the local loopback address. It deliberately offers active, ended, denied and unavailable examples; all are synthetic, with no email, login, database, network call or saving. The sign-out link explains that no real session exists.
+Open http://127.0.0.1:4173. Stop with Ctrl+C. This is the existing synthetic Shell preview: its Sign out control clears the preview's simulated session, not a live Access session. It sends no email and saves no records. No extra dependencies are required for this preview.
 
-Run the component checks:
+The original isolated component preview is still available explicitly as `npm run demo:isolated --workspace @my/integration` on port 4310. It has no authenticated session and cannot demonstrate logout. It is not the recommended customer-journey review.
+
+## Verification and what it establishes
 
 ```sh
 npm test --workspace @my/integration
-```
-
-Run the five joined Shell HTTP/product checks from the same root:
-
-```sh
 npm test --workspace @my/tests
 ```
 
-Expected: 12 component tests and 5 joined tests pass, with zero failures. The joined tests use the actual Shell HTTP coordinator with synthetic authority providers: they cover preserved sign-in destination, account denial, exact workspace selection and revocation during a read. They run in the normal root `npm test` workspace pipeline too.
+Expected: 12 component tests and 5 joined Shell/product tests pass, with zero failures. These are synthetic authority checks and also run in the normal root `npm test` workspace pipeline.
 
-Success means these local checks passed. It does not mean hosted Access/Records connections passed.
+`tests/reuse/access-shell-product.integration.mjs` additionally reuses the existing cross-repository Access HTTP journey harness. It runs the actual Access Worker code, local D1 and named ShellAccess binding with the existing Shell HTTP host and the small product renderer. Its four tests cover:
+
+- Authenticated Shell entry, opening the product, real local Access root-session revocation via logout, and denied re-entry without sign-in.
+- Access recovery email capture, opening the link in another browser, and preserving the Bundle destination into the product screen.
+- An existing account with no purchases signing in, but being denied the test Bundle.
+- Malformed callbacks and external return destinations being rejected.
+
+These are local integration tests, not live email or staging evidence. Workspace ownership and the Records projection are explicitly test fixtures. They do not prove a hosted Records read. A developer can run this suite with an isolated Access checkout and its existing installed development dependencies:
+
+```sh
+HF_ACCESS_REPO=/absolute/path/to/access node --test tests/reuse/access-shell-product.integration.mjs
+```
+
+The environment-variable syntax above is for a POSIX shell. In PowerShell, use `$env:HF_ACCESS_REPO = "C:/path/to/access"`, then run the `node --test` command separately. The owner does not need to repeat this developer suite to review the PR.
+
+## Existing work retained
+
+No Shell scenario, navigation test, Access authentication implementation or Records implementation is removed. The newer standalone My Navigator sidebar prototype is not yet the checked-in Shell demo; this PR does not claim to have ported it. Keep that prototype as the visual reference rather than treating this older demo as a new design decision.
+
+The product renderer is already exercised inside the real Shell host in the local cross-repository suite. The standalone preview is not a production entrypoint. Authentication belongs to Access; the renderer never substitutes its synthetic fixtures for missing service adapters.
 
 ## Actual host integration
 
@@ -43,7 +78,7 @@ The screen calls authority again after the asynchronous read and suppresses cont
 
 ## Explicitly outstanding
 
-1. Assemble the actual Shell Worker host, live purchase/workspace mapping, private binding and explicit host policy. The fixture preview is never a fallback for missing adapters.
+1. Assemble the deployed Shell Worker host, live purchase/workspace mapping, private binding and explicit host policy. The inspected Access ShellAccess entrypoint currently exposes begin/redeem/check/revoke, not purchase listing or Records delegation; those host connections are an explicit remaining gap, not functionality supplied by this renderer. The fixture preview is never a fallback for missing adapters.
 2. Assemble private Records staging and hosted workload/database/key access; prove allowed and wrong-account reads end to end. The exact-version delegated reader does not itself provide record discovery or automatic person provisioning.
 3. Implement an agreed authorised write operation, expected revision, retry/idempotency and recovery. **Save is disabled because this is not connected yet.** No new write permission or generic health schema is introduced here.
 4. Wire real sign-out through the Shell host, then verify expiry, account revocation, restored tabs, failures and native browser behaviour in staging.

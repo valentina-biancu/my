@@ -4,8 +4,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "demo": "node preview/server.mjs",
+    "demo": "node ../shell/demo/server.mjs",
     "test": "node --test test/*.test.mjs",
-    "build": "node --check src/product.mjs"
+    "build": "node --check src/product.mjs",
+    "demo:isolated": "node preview/server.mjs"
   }
 }
