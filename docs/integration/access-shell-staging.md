@@ -1,6 +1,6 @@
 # Stage 1: connect existing Access to Shell
 
-This change is independent of draft my PR #5. It requires the companion Access change adding the private `/internal/shell/purchases` operation. Access and Records remain separate repositories/services. No product app is replaced and no Records operation is enabled.
+This Access–Shell connection requires the companion Access change adding the private `/internal/shell/purchases` operation. Access and Records remain separate repositories/services. No product app is replaced and no Records operation is enabled.
 
 ## What is connected
 
@@ -21,7 +21,7 @@ The files propose **staging only**:
 - Private binding: `ACCESS`; no public fetch fallback.
 - Rate-limiter binding: `SHELL_AUTH_LIMIT`, namespace `1001`, 30 requests per minute per HMAC-derived IP key. Confirm this namespace is appropriate and unused for an unrelated limiter in the account before deployment. Cloudflare enforcement is an abuse control, not an authorisation control.
 
-These hostnames come from the proposed Shell configuration and checked-in Access configuration, not an observation of deployed resources. Verify the actual staging origin (the project has also referenced `access-test.shyntesy.com`) and update both sides consistently before activation. Do not mix staging and production resources.
+The owner confirmed on 1 December 2026 that Access staging is `https://access-staging.shyntesy.com`, served by `shyntesy-access-staging`. The Shell hostname remains proposed and must be provisioned/verified before activation. Do not mix staging and production resources.
 
 Review the proposed short staging policy below. The Worker requires independent cookie-encryption and logout-CSRF keys and rejects missing/malformed/equal keys. It has no production mode in this slice. The same encryption key must remain stable across requests/deployments for pending handoffs to complete; rotating it invalidates pending transactions. Established sessions remain governed by Access. Do not rotate or extend session authority implicitly.
 
