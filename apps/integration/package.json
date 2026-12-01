@@ -1,0 +1,11 @@
+{
+  "name": "@my/integration",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "demo": "node preview/server.mjs",
+    "test": "node --test test/*.test.mjs",
+    "build": "node --check src/product.mjs"
+  }
+}
