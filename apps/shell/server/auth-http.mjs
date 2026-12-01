@@ -5,7 +5,7 @@ const escape=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&g
 function jar(header){const map=new Map();for(const p of (header??'').split(';')){const n=p.indexOf('=');if(n<0)continue;const k=p.slice(0,n).trim();if(map.has(k))throw Error('invalid_cookie');map.set(k,p.slice(n+1).trim());}return map;}
 function secure(response){
  response.headers.set('Cache-Control','no-store');response.headers.set('Referrer-Policy','no-referrer');response.headers.set('X-Content-Type-Options','nosniff');
- response.headers.set('Content-Security-Policy',"default-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");return response;
+ response.headers.set('Content-Security-Policy',"default-src 'none'; style-src 'self'; script-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");return response;
 }
 function html(title,body,status=200){const response=secure(new Response(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escape(title)} · My Navigator</title><main>${body}</main></html>`,{status,headers:{'Content-Type':'text/html; charset=utf-8'}}));response.headers.set('Referrer-Policy','strict-origin');return response;}
 function redirect(location,cookies=[]){const headers=new Headers({Location:location});for(const c of cookies)headers.append('Set-Cookie',c);return secure(new Response(null,{status:303,headers}));}
@@ -14,7 +14,7 @@ function localPath(value,origin){if(typeof value!=='string'||!value.startsWith('
 // A real private binding is mandatory. This adapter never falls back to network fetch.
 export function shellAccessAdapter(binding){
  if(!binding||typeof binding.fetch!=='function')throw Error('shell_binding_required');
- return Object.freeze(Object.fromEntries(['begin','redeem','check','revoke'].map(method=>[method,async input=>{
+ return Object.freeze(Object.fromEntries(['begin','redeem','check','revoke','purchases'].map(method=>[method,async input=>{
   const response=await binding.fetch(new Request(`https://shell-access.internal/internal/shell/${method}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(input)}));
   if(!response.ok)throw Error('shell_authority_unavailable');return response.json();
  }])));
@@ -71,7 +71,11 @@ export function createShellHttpHost({clientOptions,csrfKey,routeFor,destinationF
    const identity=await client.check({cookieHeader});
    // Renderer must check workspace/product/record permission; identity alone is
    // never paid entitlement or record ownership. Do not pass it browser cookies.
-   const response=await renderAccount({url:new URL(request.url),identity});
+   const response=await renderAccount({url:new URL(request.url),identity,loadPurchases:async()=>{
+    const result=await client.purchases({cookieHeader});
+    for(const key of ['customer_id','root_session_id','shell_session_id','auth_generation'])if(identity[key]!==result.identity[key])throw Error('authority_changed');
+    return result.purchases;
+   }});
    if(!(response instanceof Response))throw Error('invalid_response');
    const finalIdentity=await client.check({cookieHeader});
    for(const key of ['customer_id','root_session_id','shell_session_id','auth_generation'])if(identity[key]!==finalIdentity[key])throw Error('authority_changed');

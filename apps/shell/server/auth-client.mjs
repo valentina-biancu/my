@@ -75,6 +75,13 @@ export function createShellAuthClient({access,origin,accessOrigin,environment,ke
    if(age!==undefined&&age<1)throw Error('shell_auth_denied');
    return {destination,setCookies:[cookie(SESSION,r.session_token,age),cookie(name,'',0)]};
   },
+  async purchases({cookieHeader}){
+   if(typeof access.purchases!=='function')throw Error('shell_purchases_unavailable');
+   const r=await access.purchases({session_token:token(cookies(cookieHeader).get(SESSION))});
+   exact(r,['contract_version','identity','purchases']);
+   if(r.contract_version!==1||!Array.isArray(r.purchases))throw Error('shell_purchases_unavailable');
+   return {identity:identity(r.identity),purchases:r.purchases};
+  },
   async check({cookieHeader}){return check(cookies(cookieHeader).get(SESSION));},
   async logout({cookieHeader,requestMethod,requestOrigin,csrfToken,expectedCsrfToken}){
    // The host supplies its session-bound CSRF token. Request Origin alone is
