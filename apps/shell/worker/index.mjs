@@ -1,6 +1,8 @@
 import {createShellHttpHost,shellAccessAdapter} from '../server/auth-http.mjs';
-import {routeFor,destinationFor,renderAccount} from '../server/account-pages.mjs';
-import stylesheet from '../demo/style.css';
+import {routeFor,destinationFor,renderAccount,publicPage} from '../server/account-pages.mjs';
+import stylesheet from '../ui/navigator.css';
+import browserScript from '../ui/browser.js.txt';
+import {navigatorPage} from '../ui/navigator.mjs';
 const guard=`const conceal=()=>{document.documentElement.style.visibility='hidden'};
 addEventListener('pagehide',conceal);
 addEventListener('pageshow',e=>{if(e.persisted){conceal();location.reload()}});
@@ -20,13 +22,14 @@ export default {
    if(policy.environment!=='staging'||!policy.origin?.startsWith('https://')||new URL(policy.origin).origin!==policy.origin||
     !Array.isArray(policy.destinations)||policy.destinations.join('|')!=='home|products|workspace_overview|records|help')return unavailable();
    const url=new URL(request.url);if(url.origin!==policy.origin)return new Response('Not found',{status:404});
-   if(request.method==='GET'&&!url.search&&['/style.css','/session-guard.mjs'].includes(url.pathname)){
-    return new Response(url.pathname==='/style.css'?stylesheet:guard,{headers:{'Content-Type':url.pathname==='/style.css'?'text/css; charset=utf-8':'text/javascript; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
+   if(request.method==='GET'&&!url.search&&['/style.css','/session-guard.mjs','/navigator.mjs'].includes(url.pathname)){
+    return new Response(url.pathname==='/style.css'?stylesheet:url.pathname==='/navigator.mjs'?browserScript:guard,{headers:{'Content-Type':url.pathname==='/style.css'?'text/css; charset=utf-8':'text/javascript; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
    }
    if(!env.SHELL_AUTH_LIMIT?.limit||!env.ACCESS?.fetch||env.SHELL_COOKIE_KEY===env.SHELL_CSRF_KEY)return unavailable();
    const cookieKey=await key(env.SHELL_COOKIE_KEY,{name:'AES-GCM'},['encrypt','decrypt']);
    const csrfKey=await key(env.SHELL_CSRF_KEY,{name:'HMAC',hash:'SHA-256'},['sign']);
-   const handle=createShellHttpHost({clientOptions:{...policy,key:cookieKey,access:shellAccessAdapter(env.ACCESS)},csrfKey,routeFor,destinationFor,renderAccount,
+   const handle=createShellHttpHost({clientOptions:{...policy,key:cookieKey,access:shellAccessAdapter(env.ACCESS)},csrfKey,routeFor,destinationFor,renderAccount,renderPublic:publicPage,
+    renderMessage:(title,body,status=200)=>navigatorPage({title,body,status}),
     allowAuthRequest:async req=>{
      const ip=req.headers.get('CF-Connecting-IP');if(!ip)return false;
      const digest=await crypto.subtle.sign('HMAC',csrfKey,new TextEncoder().encode('shell-auth-rate:'+ip));

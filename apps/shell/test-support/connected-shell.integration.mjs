@@ -13,7 +13,7 @@ const field=(s,name)=>unescape(s.match(new RegExp('name="'+name+'" value="([^"]*
 const require=createRequire(join(process.env.HF_ACCESS_REPO,'package.json'));
 const wr=createRequire(require.resolve('wrangler/package.json'));
 const {build}=wr('esbuild');
-const bundle=await build({entryPoints:[fileURLToPath(new URL('../worker/index.mjs',import.meta.url))],bundle:true,write:false,format:'esm',platform:'neutral',loader:{'.css':'text'}});
+const bundle=await build({entryPoints:[fileURLToPath(new URL('../worker/index.mjs',import.meta.url))],bundle:true,write:false,format:'esm',platform:'neutral',loader:{'.css':'text','.txt':'text'}});
 const {default:worker}=await import('data:text/javascript;base64,'+Buffer.from(bundle.outputFiles[0].text).toString('base64'));
 async function setup(t){
  const c=await harness(t,{enableHttp:true,destinations:['home','products','workspace_overview','records','help']}),binding=await c.mf.getWorker('shell-caller');
@@ -96,14 +96,15 @@ test('returning sign-in resubmits through Access; opening the email in another b
  assert.equal((await c.db.prepare('SELECT count(*) n FROM shell_auth WHERE consumed_at IS NOT NULL').first()).n,1);
 });
 
-test('an existing active account with no purchases can resubmit and sign in through the same HTTP flow',async t=>{
- const {c,browser,purchase}=await setup(t),b=browser();
- await c.db.prepare("INSERT INTO customers(id,email_normalized,email_original,status,created_at,updated_at) VALUES ('free-account','free@example.invalid','free@example.invalid','active',unixepoch(),unixepoch())").run();
- await b.visit(accessOrigin+'/api/recovery',{method:'POST',headers:{Origin:accessOrigin},body:new URLSearchParams({email:'free@example.invalid',destination:JSON.stringify({page:'home',workspace_id:null})})});
- const link=c.emails[0].text.match(/https:\/\/access.test\/magic\?token=\S+/)[0];await b.visit(link);
- const redeem=await b.visit(accessOrigin+'/api/magic/redeem',{method:'POST',headers:{Origin:accessOrigin}});
- const finish=await b.handshake(redeem.headers.get('Location'));assert.match(await finish.response.text(),/No purchases are linked/);assert.equal((await b.visit('/w/'+purchase)).status,404);
- assert.equal((await c.db.prepare("SELECT count(*) n FROM purchases WHERE customer_id='free-account'").first()).n,0);
+test('customer-only recovery does not email an account without purchases or create an unknown account',async t=>{
+ const {c,browser}=await setup(t),b=browser();
+ await c.db.prepare("INSERT INTO customers(id,email_normalized,email_original,status,created_at,updated_at) VALUES ('no-purchase','visitor@example.invalid','visitor@example.invalid','active',unixepoch(),unixepoch())").run();
+ for(const email of ['visitor@example.invalid','unknown@example.invalid']){
+  const response=await b.visit(accessOrigin+'/api/recovery',{method:'POST',headers:{Origin:accessOrigin},body:new URLSearchParams({email})});
+  assert.equal(response.status,200);assert.match(await response.text(),/If an account is available/);
+ }
+ assert.equal(c.emails.length,0);
+ assert.equal((await c.db.prepare("SELECT count(*) n FROM customers WHERE email_original='unknown@example.invalid'").first()).n,0);
 });
 
 test('malformed callback and external destination cannot create a cookie or redirect outside the configured origins',async t=>{
