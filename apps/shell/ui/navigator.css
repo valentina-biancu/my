@@ -109,3 +109,7 @@ details.imp{border:1px solid var(--line);border-radius:12px;margin-top:12px;back
 main form{padding:20px 22px;border:1px solid var(--line);border-radius:16px;background:var(--p2)}
 main form button{min-height:44px;padding:0 18px;border-radius:12px;border:1px solid var(--ac);background:var(--ac);color:var(--bg);font-weight:600}
 main form input:not([type=hidden]){font:inherit;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--text);max-width:100%}
+
+/* Keep customer sign-in visible in the mobile header. */
+.top>.btn{flex-shrink:0;white-space:nowrap}
+@media(max-width:600px){.public-top .bc{display:none}.public-top{gap:8px}.public-top>.btn{padding-inline:12px}}

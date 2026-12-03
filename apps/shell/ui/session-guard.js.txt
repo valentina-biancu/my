@@ -1,0 +1,31 @@
+// Revalidate the authorised server-rendered view, without reloading unchanged pages.
+// This digest detects display changes; it is not an authorisation credential.
+const baseline=document.querySelector('meta[name="shell-view"]')?.content;
+let generation=0,controller=null,stopped=false;
+const conceal=()=>{document.documentElement.style.visibility='hidden'};
+function suspend(){generation++;controller?.abort();controller=null;conceal()}
+function unavailable(){
+ stopped=true;conceal();
+ const box=document.createElement('main'),h=document.createElement('h1'),p=document.createElement('p'),a=document.createElement('a');
+ box.className='wrap';h.textContent='Please check your session';p.textContent='We could not confirm access. Reload this page to continue.';
+ a.textContent='Reload page';a.href=location.pathname+location.search;a.className='btn';box.append(h,p,a);document.body.replaceChildren(box);
+ document.documentElement.style.visibility='visible';h.tabIndex=-1;h.focus();
+}
+async function revalidate(){
+ if(stopped||document.hidden||controller)return;
+ const version=++generation,c=new AbortController();controller=c;
+ const timeout=setTimeout(()=>c.abort(),8000);
+ try{
+  const response=await fetch(location.pathname+location.search,{credentials:'same-origin',cache:'no-store',redirect:'error',signal:c.signal});
+  if(version!==generation||document.hidden)return;
+  const digest=response.headers.get('X-Shell-View');
+  if(!response.ok||!baseline||!digest)throw Error('unavailable');
+  if(digest!==baseline){stopped=true;conceal();location.reload();return}
+  document.documentElement.style.visibility='visible';
+ }catch{if(version===generation&&!document.hidden)unavailable()}
+ finally{clearTimeout(timeout);if(controller===c)controller=null}
+}
+addEventListener('pagehide',suspend);
+addEventListener('pageshow',e=>{if(e.persisted){if(stopped){location.reload();return}suspend();revalidate()}});
+document.addEventListener('visibilitychange',()=>{if(stopped)return;if(document.hidden)suspend();else revalidate()});
+setInterval(revalidate,30000);

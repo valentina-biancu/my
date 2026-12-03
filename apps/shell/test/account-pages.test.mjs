@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {validatePurchases,renderAccount,routeFor,destinationFor} from '../server/account-pages.mjs';
+import {validatePurchases,renderAccount,routeFor,destinationFor,publicPage} from '../server/account-pages.mjs';
 const p={purchase_id:'purchase-1',offer_code:'prevent',name:'Prevent heart risk',payment_status:'paid',access_from:'2026-11-01T10:00:00.000Z',access_until:'2027-01-30T10:00:00.000Z',products:[{code:'prevent',can_open:true}]};
 const render=(path,items=[p])=>renderAccount({url:new URL(path,'https://my.test'),loadPurchases:async()=>items});
 test('server fields drive access, not browser date calculations',async()=>{
@@ -46,4 +46,19 @@ test('unavailable purchases remain visible but are excluded from primary open na
  const ended={...p,purchase_id:'old-purchase',products:[{code:'prevent',can_open:false}]};
  const body=await (await render('/products',[p,ended])).text();const nav=body.split('aria-label="Primary">')[1].split('</nav>')[0];
  assert.doesNotMatch(nav,/old-purchase/);assert.match(body,/href="\/w\/old-purchase"/);assert.match(body,/Previous and unavailable purchases/);
+});
+
+test('public customer sign-in is in the top navigation',async()=>{
+ const body=await publicPage(new URL('https://my.example/')).text();
+ const header=body.match(/<header class="top public-top">([\s\S]*?)<\/header>/)[1];
+ assert.match(header,/href="\/auth\/sign-in"/);
+});
+test('Home shows four purchase cards and the drawer lists all active purchases with total',async()=>{
+ const items=Array.from({length:5},(_,i)=>({...p,purchase_id:'purchase-'+(i+1),name:'Example '+(i+1)}));
+ const body=await (await render('/',items)).text();
+ const section=body.split('<section id="my-products">')[1].split('</section>')[0];
+ assert.equal((section.match(/<article /g)||[]).length,4);
+ const nav=body.match(/<nav class="nav"[\s\S]*?<\/nav>/)[0];
+ for(const row of items)assert.ok(nav.includes('/w/'+row.purchase_id));
+ assert.match(nav,/My Products \(5\)/);
 });
