@@ -3,11 +3,7 @@ import {routeFor,destinationFor,renderAccount,publicPage} from '../server/accoun
 import stylesheet from '../ui/navigator.css';
 import browserScript from '../ui/browser.js.txt';
 import {navigatorPage} from '../ui/navigator.mjs';
-const guard=`const conceal=()=>{document.documentElement.style.visibility='hidden'};
-addEventListener('pagehide',conceal);
-addEventListener('pageshow',e=>{if(e.persisted){conceal();location.reload()}});
-document.addEventListener('visibilitychange',()=>{if(document.hidden)conceal();else location.reload()});
-setTimeout(()=>{conceal();location.reload()},30000);`;
+import guard from '../ui/session-guard.js.txt';
 async function key(value,algorithm,usages){
  if(typeof value!=='string'||!/^[a-f0-9]{64}$/.test(value))throw Error('configuration_unavailable');
  const bytes=Uint8Array.from(value.match(/../g),h=>parseInt(h,16));
@@ -36,7 +32,18 @@ export default {
      const k=Array.from(new Uint8Array(digest),n=>n.toString(16).padStart(2,'0')).join('');
      return (await env.SHELL_AUTH_LIMIT.limit({key:k})).success===true;
     }});
-   return await handle(request);
+   const response=await handle(request);
+   if(response.status===200&&(response.headers.get('Content-Type')??'').startsWith('text/html')){
+    const text=await response.text();
+    if(text.includes('<script src="/session-guard.mjs" defer></script>')){
+     const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(text));
+     const digest=Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,'0')).join('');
+     const headers=new Headers(response.headers);headers.set('X-Shell-View',digest);
+     return new Response(text.replace('</head>',`<meta name="shell-view" content="${digest}"></head>`),{status:response.status,headers});
+    }
+    return new Response(text,{status:response.status,headers:response.headers});
+   }
+   return response;
   }catch{return unavailable();}
  }
 };

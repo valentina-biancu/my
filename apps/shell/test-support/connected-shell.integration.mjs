@@ -149,3 +149,14 @@ test('new purchase welcome magic confirmation reaches Shell and its own purchase
  const own=(await c.db.prepare('SELECT id FROM purchases WHERE customer_id=?1').bind(owner).first()).id;
  assert.match(await result.response.text(),new RegExp('/w/'+own));
 });
+
+test('background view checks carry stable digests only after live authority succeeds',async t=>{
+ const {c,browser,control}=await setup(t),b=browser();
+ b.jars[accessOrigin].set('__Host-shyntesy_access',c.rootSession.raw);
+ await b.handshake('/auth/start?page=home');
+ const first=await b.visit('/'),digest=first.headers.get('X-Shell-View');assert.match(digest,/^[a-f0-9]{64}$/);
+ assert.ok((await first.text()).includes('name="shell-view" content="'+digest+'"'));
+ assert.equal((await b.visit('/')).headers.get('X-Shell-View'),digest);
+ control.revokeAfterList=true;
+ const denied=await b.visit('/');assert.equal(denied.status,403);assert.equal(denied.headers.get('X-Shell-View'),null);
+});
