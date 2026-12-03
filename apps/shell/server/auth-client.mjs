@@ -63,9 +63,13 @@ export function createShellAuthClient({access,origin,accessOrigin,environment,ke
    const jar=cookies(cookieHeader),name=`__Host-shyntesy_shell_tx_${transaction}`;
    const pending=await open(name,jar.get(name));exact(pending,['transaction','state','verifier','expires_at']);
    if(pending.transaction!==transaction||pending.state!==state||!Number.isSafeInteger(pending.expires_at)||pending.expires_at<=clock())throw Error('shell_auth_denied');
-   // Existing account must never be silently replaced. A failed existing-session
-   // check also fails closed; the host must offer explicit session recovery.
-   const existing=jar.has(SESSION)?await check(jar.get(SESSION)):null;
+   // Keep the live-account guard. Only an explicit authoritative inactive-session
+   // result permits fresh authentication; outages and malformed responses fail closed.
+   let existing=null;
+   if(jar.has(SESSION)){
+    try{existing=await check(jar.get(SESSION))}
+    catch(error){if(error?.code!=='shell_session_inactive')throw error}
+   }
    const r=await access.redeem({transaction,code,verifier:token(pending.verifier),state});
    exact(r,['contract_version','session_token','identity','destination']);
    if(r.contract_version!==1)throw Error('shell_auth_denied');

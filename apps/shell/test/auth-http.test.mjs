@@ -42,3 +42,12 @@ test('customer sign-in delegates to existing Access recovery without creating a 
  assert.deepEqual(JSON.parse(u.searchParams.get('destination')),{page:'records',workspace_id:null});assert.equal(c.state.checks,0);
  for(const path of ['/auth/sign-in?page=home&page=records','/auth/sign-in?page=https://evil.invalid','/auth/sign-in?return=https://evil.invalid'])assert.equal((await c.request(path)).status,403);
 });
+
+test('private adapter only classifies the exact check inactivity response',async()=>{
+ const {shellAccessAdapter}=await import('../server/auth-http.mjs');
+ for(const [status,body,inactive] of [[403,{code:'shell_session_inactive'},true],[503,{code:'shell_session_inactive'},false],[403,{code:'shell_auth_denied'},false],[403,{code:'shell_session_inactive',extra:true},false]]){
+  const adapter=shellAccessAdapter({fetch:async()=>new Response(JSON.stringify(body),{status})});
+  await assert.rejects(adapter.check({}),e=>(e.code==='shell_session_inactive')===inactive);
+  await assert.rejects(adapter.redeem({}),e=>e.code!=='shell_session_inactive');
+ }
+});

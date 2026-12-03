@@ -16,7 +16,15 @@ export function shellAccessAdapter(binding){
  if(!binding||typeof binding.fetch!=='function')throw Error('shell_binding_required');
  return Object.freeze(Object.fromEntries(['begin','redeem','check','revoke','purchases'].map(method=>[method,async input=>{
   const response=await binding.fetch(new Request(`https://shell-access.internal/internal/shell/${method}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(input)}));
-  if(!response.ok)throw Error('shell_authority_unavailable');return response.json();
+  if(!response.ok){
+   if(method==='check'&&response.status===403){
+    const body=await response.json().catch(()=>null);
+    if(body&&Object.keys(body).length===1&&body.code==='shell_session_inactive'){
+     const error=Error('shell_session_inactive');error.code='shell_session_inactive';throw error;
+    }
+   }
+   throw Error('shell_authority_unavailable');
+  }return response.json();
  }])));
 }
 

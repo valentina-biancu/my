@@ -71,3 +71,13 @@ test('configuration requires explicit cookie policy; persistent cookie cannot ou
  assert.match((await persistent.complete(c.callback)).setCookies[0],/Max-Age=60/);
  await assert.rejects(c.client.begin({cookieHeader:'',destination:target}));
 });
+
+test('explicit inactive old session permits a fresh verified handoff, but provider failures do not',async()=>{
+ for(const mode of ['inactive','outage','generic-denial']){
+  const c=await fixture();
+  c.options.access.check=async()=>{const error=Error(mode);if(mode==='inactive')error.code='shell_session_inactive';throw error};
+  const callback={...c.callback,cookieHeader:c.callback.cookieHeader+'; __Host-shyntesy_shell='+random()};
+  if(mode==='inactive')assert.deepEqual((await c.client.complete(callback)).destination,target);
+  else{await assert.rejects(c.client.complete(callback));assert.equal(c.state.calls.filter(x=>x[0]==='redeem').length,0)}
+ }
+});
