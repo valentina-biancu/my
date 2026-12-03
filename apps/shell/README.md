@@ -19,3 +19,8 @@ node --test apps/shell/test/*.test.mjs
 Product and Records destinations are explicitly labelled placeholders. Native dialog supplies keyboard focus containment and Escape. Customer and assistive-technology testing remain outstanding.
 
 No Worker configuration, production build or database is added. Connection requires reviewed account-session/handoff authority, deployed topology verification and real inventory. Client-side checks are navigation examples, never security controls. Existing Access chooser and product entry remain unchanged. UI fixture interpolation is safe only for these fixed fixtures; real service data requires safe rendering and validation.
+
+
+## Access-connected staging Worker
+
+The Stage-1 Worker is separate from this synthetic demo and uses the existing Access handoff and private purchase discovery. See [the staging runbook](../../docs/integration/access-shell-staging.md) (repository path `docs/integration/access-shell-staging.md`) for scope, proposed configuration, activation and browser checks. No change in this PR deploys the Worker or activates Access redirects.

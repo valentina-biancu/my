@@ -1,7 +1,7 @@
 # Server-side Shell authentication coordinator
 
 `auth-client.mjs` implements the Shell side of the proposed Access handoff. It is
-not yet wired into the local demo, an HTTP server, a Worker or a deployment.
+used by the HTTP host and the opt-in staging Worker in `../worker/index.mjs`. It is not wired into the synthetic local demo and has not been deployed by this change.
 Access remains a standalone application; Records remains a separate service.
 
 First customer access starts in the purchase welcome email and is authenticated
@@ -61,13 +61,12 @@ The existing product and navigation demo remains unchanged until host integratio
 ## Opt-in HTTP host
 
 `auth-http.mjs` now supplies `createShellHttpHost` and `shellAccessAdapter`. The
-factory is not yet assembled into a deployed Worker and does not use the synthetic
-demo as an authenticated renderer. It adds bootstrap/start, callback, sign-out and
+factory remains injectable; the Stage-1 staging Worker now assembles it without using the synthetic
+demo as an authenticated renderer. That Worker is not yet deployed. It adds bootstrap/start, callback, sign-out and
 explicit local sign-in-recovery routes. Missing sessions on registered deep links
 preserve their destination. A callback redirects to a clean registered local URL;
 external destinations are rejected. Responses use no-store/no-referrer and a
-restrictive CSP. Styled/product rendering and its reviewed CSP remain integration
-work, not a claim that the finished UI is wired up.
+restrictive CSP. The Stage-1 account renderer reuses the Shell stylesheet with same-origin style/script CSP. Product rendering and the final sidebar UI remain separate work.
 
 The caller must provide:
 
@@ -101,3 +100,7 @@ It uses actual local Access HTTP routes and the named private binding, captured
 email payloads and a synthetic renderer. It is not live email, real-browser,
 Records or staging evidence. No local commands are required from the project owner
 just to review these PRs.
+
+## Connected Stage-1 staging host
+
+`../worker/index.mjs` now assembles this host with real private Access purchase discovery and server-rendered account/purchase pages. See `docs/integration/access-shell-staging.md` at the repository root for exact activation and verification steps. The earlier opt-in-host description above records its prerequisites; the Worker supplies the renderer, route registry, keys and rate limiter. No synthetic demo authority is used. Hosted staging and real-browser verification remain outstanding.

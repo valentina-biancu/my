@@ -1,0 +1,17 @@
+// Presentation only. Access/Records authority is never inferred in this script.
+const $=id=>document.getElementById(id),app=$('app'),main=$('main'),root=document.documentElement,mq=matchMedia('(max-width:860px)');
+function menu(open){app.classList.toggle('open',open);$('mb').setAttribute('aria-expanded',String(open));$('mainwrap').inert=open&&mq.matches;$('sk').inert=open&&mq.matches;$('sb').inert=mq.matches&&!open;}
+$('mb').onclick=()=>{menu(true);$('cl').focus()};
+$('cl').onclick=$('bk').onclick=()=>{menu(false);$('mb').focus()};
+document.addEventListener('keydown',e=>{if(!app.classList.contains('open'))return;if(e.key==='Escape'){e.preventDefault();menu(false);$('mb').focus()}if(e.key==='Tab'){const f=[...$('sb').querySelectorAll('a,button')].filter(el=>!el.disabled&&el.getClientRects().length),a=f[0],z=f.at(-1);if(e.shiftKey&&document.activeElement===a){e.preventDefault();z.focus()}else if(!e.shiftKey&&document.activeElement===z){e.preventDefault();a.focus()}}});
+mq.addEventListener('change',()=>{const inside=$('sb').contains(document.activeElement);menu(false);if(mq.matches&&inside)$('mb').focus();else if(!mq.matches&&document.activeElement===$('mb'))$('cb').focus()});
+$('sk').onclick=e=>{e.preventDefault();menu(false);main.focus();document.querySelector('.scroll').scrollTop=0};
+$('cb').onclick=()=>{const collapsed=app.dataset.c!=='1';app.dataset.c=collapsed?'1':'0';$('cb').setAttribute('aria-pressed',String(collapsed));$('cb').setAttribute('aria-label',collapsed?'Expand sidebar':'Collapse sidebar');try{localStorage.setItem('mn-c',app.dataset.c)}catch{}};
+$('tb').onclick=()=>{const theme=getComputedStyle(root).colorScheme==='dark'?'light':'dark';root.dataset.theme=theme;try{localStorage.setItem('mn-t',theme)}catch{}};
+try{const theme=localStorage.getItem('mn-t');if(['light','dark'].includes(theme))root.dataset.theme=theme;if(localStorage.getItem('mn-c')==='1'){$('cb').click()}}catch{}
+function area(focus=false){const panels=[...document.querySelectorAll('[data-area]')],bundle=document.querySelector('.seg');if(bundle){const id=location.hash.slice(1)||'overview',target=panels.find(p=>p.id===id)||$('overview');panels.forEach(p=>p.hidden=p!==target);bundle.querySelectorAll('a').forEach(a=>{if(a.hash==='#'+target.id)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')});if(focus)(target.querySelector('h2')||main).focus({preventScroll:true});}else if(focus){const target=document.getElementById(location.hash.slice(1));if(target){const heading=target.querySelector('h2');if(heading){heading.tabIndex=-1;heading.focus()}}}}
+window.addEventListener('hashchange',()=>{menu(false);area(true)});
+$('sb').addEventListener('click',e=>{const a=e.target.closest('a');if(a&&a.origin===location.origin&&a.pathname===location.pathname){menu(false);if(a.hash===location.hash)(main.querySelector('h1')||main).focus()}});
+// Print only the visible page. Personal-record printing awaits the Records connection.
+menu(false);area();
+if(document.referrer&&new URL(document.referrer).origin===location.origin&&!location.hash)(main.querySelector('h1')||main).focus({preventScroll:true});

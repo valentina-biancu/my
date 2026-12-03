@@ -11,9 +11,9 @@ async function host(){
 }
 
 test('signed-out deep links preserve their destination and unknown paths do not start sign-in',async()=>{
- const c=await host();const r=await c.request('/records');assert.equal(r.status,303);assert.equal(r.headers.get('Location'),'/auth/start?page=records');
+ const c=await host();const r=await c.request('/records');assert.equal(r.status,303);assert.equal(r.headers.get('Location'),'/auth/sign-in?page=records');
  assert.equal((await c.request('/unknown')).status,404);assert.equal(c.state.checks,0);
- const welcome=await c.request('/');assert.match(await welcome.text(),/Sign in/);assert.equal(welcome.headers.get('Cache-Control'),'no-store');
+ const welcome=await c.request('/');assert.match(await welcome.text(),/Customer sign-in/);assert.equal(welcome.headers.get('Cache-Control'),'no-store');
 });
 
 test('logout GET is a confirmation; POST requires session-bound CSRF and exact origin',async()=>{
@@ -34,4 +34,11 @@ test('private adapter requires an injected binding and cannot substitute a publi
  const seen=[];const adapter=shellAccessAdapter({async fetch(request){seen.push(request.url);return Response.json({code:'not_available'},{status:404});}});
  await assert.rejects(adapter.check({session_token:token,operation:'shell_view'}),/unavailable/);
  assert.deepEqual(seen,['https://shell-access.internal/internal/shell/check']);
+});
+
+test('customer sign-in delegates to existing Access recovery without creating a transaction',async()=>{
+ const c=await host();const r=await c.request('/auth/sign-in?page=records');assert.equal(r.status,303);
+ const u=new URL(r.headers.get('Location'));assert.equal(u.origin,'https://access.test');assert.equal(u.pathname,'/recover');
+ assert.deepEqual(JSON.parse(u.searchParams.get('destination')),{page:'records',workspace_id:null});assert.equal(c.state.checks,0);
+ for(const path of ['/auth/sign-in?page=home&page=records','/auth/sign-in?page=https://evil.invalid','/auth/sign-in?return=https://evil.invalid'])assert.equal((await c.request(path)).status,403);
 });
