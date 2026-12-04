@@ -51,3 +51,16 @@ test('private adapter only classifies the exact check inactivity response',async
   await assert.rejects(adapter.redeem({}),e=>e.code!=='shell_session_inactive');
  }
 });
+
+test('same-origin session fetch is allowed and reset finishes on public Home',async()=>{
+ const c=await host();
+ const page=await c.request('/records',{headers:{Cookie:'__Host-shyntesy_shell='+token}});
+ const policy=page.headers.get('Content-Security-Policy');
+ assert.match(policy, /(?:^|; )connect-src 'self'(?:;|$)/);
+ assert.match(policy, /form-action 'self'/);
+ assert.equal((await c.request('/auth/reset',{method:'POST',headers:{Origin:'https://other.invalid'}})).status,403);
+ const reset=await c.request('/auth/reset',{method:'POST',headers:{Origin:origin}});
+ assert.equal(reset.status,303);assert.equal(reset.headers.get('Location'),'/');
+ assert.ok(reset.headers.getSetCookie().some(v=>v.startsWith('__Host-shyntesy_shell=;')&&v.includes('Max-Age=0')));
+ const home=await c.request('/');assert.equal(home.status,200);assert.match(await home.text(),/Customer sign-in/);
+});
