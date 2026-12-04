@@ -5,7 +5,7 @@ const escape=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&g
 function jar(header){const map=new Map();for(const p of (header??'').split(';')){const n=p.indexOf('=');if(n<0)continue;const k=p.slice(0,n).trim();if(map.has(k))throw Error('invalid_cookie');map.set(k,p.slice(n+1).trim());}return map;}
 function secure(response){
  response.headers.set('Cache-Control','no-store');response.headers.set('Referrer-Policy','no-referrer');response.headers.set('X-Content-Type-Options','nosniff');
- response.headers.set('Content-Security-Policy',"default-src 'none'; style-src 'self'; script-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");return response;
+ response.headers.set('Content-Security-Policy',"default-src 'none'; style-src 'self'; script-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");return response;
 }
 function html(title,body,status=200){const response=secure(new Response(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escape(title)} · My Navigator</title><main>${body}</main></html>`,{status,headers:{'Content-Type':'text/html; charset=utf-8'}}));response.headers.set('Referrer-Policy','strict-origin');return response;}
 function redirect(location,cookies=[]){const headers=new Headers({Location:location});for(const c of cookies)headers.append('Set-Cookie',c);return secure(new Response(null,{status:303,headers}));}
@@ -64,7 +64,7 @@ export function createShellHttpHost({clientOptions,csrfKey,routeFor,destinationF
     if(request.headers.get('Origin')!==origin)throw Error('invalid_origin');
     // Explicit recovery discards this browser's local Shell cookie. It is not a
     // claim of root-session revocation or sign-out; lost server sessions expire.
-    return redirect('/auth/sign-in',[`${SESSION}=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0`,await client.bootstrap()]);
+    return redirect('/',[`${SESSION}=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0`,await client.bootstrap()]);
    }
    if(url.pathname==='/auth/logout'&&['GET','POST'].includes(request.method)){
     const identity=await client.check({cookieHeader});void identity;
@@ -98,7 +98,7 @@ export function createShellHttpHost({clientOptions,csrfKey,routeFor,destinationF
    for(const key of ['customer_id','root_session_id','shell_session_id','auth_generation'])if(identity[key]!==finalIdentity[key])throw Error('authority_changed');
    return secure(response);
   }catch{
-   return message('Sign-in could not continue','<h1>Sign-in could not continue.</h1><p>You can restart sign-in in this browser. This does not sign out other sessions.</p><form action="/auth/reset" method="post"><button>Restart sign-in</button></form>',403);
+   return message('Sign-in could not continue','<h1>Sign-in could not continue.</h1><p>You can restart sign-in in this browser. This does not sign out other sessions.</p><form action="/auth/reset" method="post"><button>Return to customer sign-in</button></form>',403);
   }
  };
 }
