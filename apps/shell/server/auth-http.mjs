@@ -85,7 +85,9 @@ export function createShellHttpHost({clientOptions,csrfKey,routeFor,destinationF
     if(destination.workspace_id!==null)start.searchParams.set('workspace',destination.workspace_id);
     return redirect(start.pathname+start.search);
    }
-   const identity=await client.check({cookieHeader});
+   // Browser fetches and cross-site loads never count as customer navigation.
+   const navigation=request.headers.get('Sec-Fetch-Mode')==='navigate' && request.headers.get('Sec-Fetch-Dest')==='document' && ['same-origin','none'].includes(request.headers.get('Sec-Fetch-Site'));
+   const identity=await client.check({cookieHeader,navigation});
    // Renderer must check workspace/product/record permission; identity alone is
    // never paid entitlement or record ownership. Do not pass it browser cookies.
    const response=await renderAccount({url:new URL(request.url),identity,loadPurchases:async()=>{
