@@ -41,7 +41,7 @@ export function createShellAuthClient({access,origin,accessOrigin,environment,ke
      !Number.isSafeInteger(x.expires_at)||x.expires_at<=clock())throw Error('shell_auth_denied');
   return x;
  }
- async function check(raw){const r=await access.check({session_token:token(raw),operation:'shell_view'});exact(r,['contract_version','identity']);if(r.contract_version!==1)throw Error('shell_auth_denied');return identity(r.identity);}
+ async function check(raw,navigation=false){const r=await access.check({session_token:token(raw),operation:navigation?'shell_navigation':'shell_view'});exact(r,['contract_version','identity']);if(r.contract_version!==1)throw Error('shell_auth_denied');return identity(r.identity);}
  return Object.freeze({
   // Host must set this cookie and redirect to itself before begin; do not create
   // an auth transaction until the browser has returned a valid bootstrap cookie.
@@ -86,7 +86,7 @@ export function createShellAuthClient({access,origin,accessOrigin,environment,ke
    if(r.contract_version!==1||!Array.isArray(r.purchases))throw Error('shell_purchases_unavailable');
    return {identity:identity(r.identity),purchases:r.purchases};
   },
-  async check({cookieHeader}){return check(cookies(cookieHeader).get(SESSION));},
+  async check({cookieHeader,navigation=false}){return check(cookies(cookieHeader).get(SESSION),navigation===true);},
   async logout({cookieHeader,requestMethod,requestOrigin,csrfToken,expectedCsrfToken}){
    // The host supplies its session-bound CSRF token. Request Origin alone is
    // insufficient across sibling subdomains. No logout on GET is supported here.

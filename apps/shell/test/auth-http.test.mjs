@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import {createShellHttpHost,shellAccessAdapter} from '../server/auth-http.mjs';
 const token='a'.repeat(43),origin='https://my.test';
 async function host(){
- const now=Date.now(),state={revokes:0,checks:0,unavailable:false};
- const access={async begin(){throw Error('not_expected')},async redeem(){throw Error('not_expected')},async check(){state.checks++;if(state.unavailable)throw Error('unavailable');return {contract_version:1,identity:{customer_id:'account',root_session_id:'root',shell_session_id:'shell',auth_generation:1,authenticated_at:now,assurance:'magic_link',expires_at:now+60000}};},async revoke(){state.revokes++;if(state.unavailable)throw Error('unavailable');return {contract_version:1,revoked:true}}};
+ const now=Date.now(),state={revokes:0,checks:0,unavailable:false,operations:[]};
+ const access={async begin(){throw Error('not_expected')},async redeem(){throw Error('not_expected')},async check(input){state.operations.push(input.operation);state.checks++;if(state.unavailable)throw Error('unavailable');return {contract_version:1,identity:{customer_id:'account',root_session_id:'root',shell_session_id:'shell',auth_generation:1,authenticated_at:now,assurance:'magic_link',expires_at:now+60000}};},async revoke(){state.revokes++;if(state.unavailable)throw Error('unavailable');return {contract_version:1,revoked:true}}};
  const routeFor=d=>{if(d.page==='home'&&d.workspace_id===null)return '/';if(d.page==='records'&&d.workspace_id===null)return '/records';throw Error('invalid_destination');};
  const handle=createShellHttpHost({allowAuthRequest:async()=>true,clientOptions:{access,origin,accessOrigin:'https://access.test',environment:'staging',keyId:'test-only',key:await crypto.subtle.generateKey({name:'AES-GCM',length:256},false,['encrypt','decrypt']),cookieMode:'session',transactionMs:600000,destinations:['home','records']},csrfKey:await crypto.subtle.generateKey({name:'HMAC',hash:'SHA-256'},false,['sign']),routeFor,destinationFor:url=>url.pathname==='/records'?{page:'records',workspace_id:null}:url.pathname==='/'?{page:'home',workspace_id:null}:null,renderAccount:async()=>new Response('private fixture')});
  return {state,request:(path,init={})=>handle(new Request(origin+path,init))};
@@ -64,3 +64,10 @@ test('same-origin session fetch is allowed and reset finishes on public Home',as
  assert.ok(reset.headers.getSetCookie().some(v=>v.startsWith('__Host-shyntesy_shell=;')&&v.includes('Max-Age=0')));
  const home=await c.request('/');assert.equal(home.status,200);assert.match(await home.text(),/Customer sign-in/);
 });
+
+ test('only same-origin or direct document navigation refreshes idle authority',async()=>{
+ for(const [mode,dest,site,expected] of [['navigate','document','same-origin','shell_navigation'],['navigate','document','none','shell_navigation'],['cors','empty','same-origin','shell_view'],['navigate','document','cross-site','shell_view'],['navigate','document','same-site','shell_view'],['','','','shell_view']]){
+  const c=await host();const r=await c.request('/',{headers:{Cookie:'__Host-shyntesy_shell='+token,'Sec-Fetch-Mode':mode,'Sec-Fetch-Dest':dest,'Sec-Fetch-Site':site}});
+  assert.equal(r.status,200);assert.deepEqual(c.state.operations,[expected,'shell_view']);
+ }
+ });
