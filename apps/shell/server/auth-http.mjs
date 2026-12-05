@@ -64,7 +64,11 @@ export function createShellHttpHost({clientOptions,csrfKey,routeFor,destinationF
     if(request.headers.get('Origin')!==origin)throw Error('invalid_origin');
     // Explicit recovery discards this browser's local Shell cookie. It is not a
     // claim of root-session revocation or sign-out; lost server sessions expire.
-    return redirect('/',[`${SESSION}=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0`,await client.bootstrap()]);
+    const recover=new URL('/recover',clientOptions.accessOrigin);
+    recover.searchParams.set('destination',JSON.stringify({page:'home',workspace_id:null}));
+    const response=redirect(recover.href,[`${SESSION}=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0`,await client.bootstrap()]);
+    response.headers.set('Content-Security-Policy',response.headers.get('Content-Security-Policy').replace("form-action 'self'","form-action 'self' "+new URL(clientOptions.accessOrigin).origin));
+    return response;
    }
    if(url.pathname==='/auth/logout'&&['GET','POST'].includes(request.method)){
     const identity=await client.check({cookieHeader});void identity;
@@ -100,7 +104,10 @@ export function createShellHttpHost({clientOptions,csrfKey,routeFor,destinationF
    for(const key of ['customer_id','root_session_id','shell_session_id','auth_generation'])if(identity[key]!==finalIdentity[key])throw Error('authority_changed');
    return secure(response);
   }catch{
-   return message('Sign-in could not continue','<h1>Sign-in could not continue.</h1><p>You can restart sign-in in this browser. This does not sign out other sessions.</p><form action="/auth/reset" method="post"><button>Return to customer sign-in</button></form>',403);
+   const response=message('Sign-in could not continue','<h1>Sign-in could not continue.</h1><p>You can restart sign-in in this browser. This does not sign out other sessions.</p><form action="/auth/reset" method="post"><button>Send me a sign-in link</button></form>',403);
+   // Only this recovery form may follow its redirect to the configured Access origin.
+   response.headers.set('Content-Security-Policy',response.headers.get('Content-Security-Policy').replace("form-action 'self'","form-action 'self' "+new URL(clientOptions.accessOrigin).origin));
+   return response;
   }
  };
 }

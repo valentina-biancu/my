@@ -52,7 +52,7 @@ test('private adapter only classifies the exact check inactivity response',async
  }
 });
 
-test('same-origin session fetch is allowed and reset finishes on public Home',async()=>{
+test('recovery clears local cookies and goes straight to the existing Access email form',async()=>{
  const c=await host();
  const page=await c.request('/records',{headers:{Cookie:'__Host-shyntesy_shell='+token}});
  const policy=page.headers.get('Content-Security-Policy');
@@ -60,9 +60,9 @@ test('same-origin session fetch is allowed and reset finishes on public Home',as
  assert.match(policy, /form-action 'self'/);
  assert.equal((await c.request('/auth/reset',{method:'POST',headers:{Origin:'https://other.invalid'}})).status,403);
  const reset=await c.request('/auth/reset',{method:'POST',headers:{Origin:origin}});
- assert.equal(reset.status,303);assert.equal(reset.headers.get('Location'),'/');
+ assert.equal(reset.status,303);const target=new URL(reset.headers.get('Location'));assert.equal(target.origin,'https://access.test');assert.equal(target.pathname,'/recover');assert.deepEqual(JSON.parse(target.searchParams.get('destination')),{page:'home',workspace_id:null});
  assert.ok(reset.headers.getSetCookie().some(v=>v.startsWith('__Host-shyntesy_shell=;')&&v.includes('Max-Age=0')));
- const home=await c.request('/');assert.equal(home.status,200);assert.match(await home.text(),/Customer sign-in/);
+ const error=await c.request('/auth/callback');assert.match(error.headers.get('Content-Security-Policy'),/form-action 'self' https:\/\/access.test$/);assert.match(await error.text(),/Send me a sign-in link/);assert.match(reset.headers.get('Content-Security-Policy'),/form-action 'self' https:\/\/access.test$/);assert.ok(!policy.includes('https://access.test'));
 });
 
  test('only same-origin or direct document navigation refreshes idle authority',async()=>{

@@ -113,3 +113,7 @@ main form input:not([type=hidden]){font:inherit;padding:12px;border:1px solid va
 /* Keep customer sign-in visible in the mobile header. */
 .top>.btn{flex-shrink:0;white-space:nowrap}
 @media(max-width:600px){.public-top .bc{display:none}.public-top{gap:8px}.public-top>.btn{padding-inline:12px}}
+
+/* Discovery is a separate destination, with breathing room after owned purchases. */
+.explore-section{margin-top:clamp(64px,8vw,96px);padding:clamp(24px,4vw,48px);border:1px solid var(--line);border-radius:20px;background:linear-gradient(135deg,var(--acs),transparent 75%),var(--bg)}
+.explore-section>.sh{margin:0 0 32px}.explore-section>.g2{margin-bottom:0}.explore-section .ac{background:var(--panel)}
