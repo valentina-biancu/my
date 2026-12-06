@@ -7,8 +7,8 @@ function suspend(){generation++;controller?.abort();controller=null;conceal()}
 function unavailable(){
  stopped=true;conceal();
  const box=document.createElement('main'),h=document.createElement('h1'),p=document.createElement('p'),a=document.createElement('a');
- box.className='wrap';h.textContent='Please check your session';p.textContent='We could not confirm access. Reload this page to continue.';
- a.textContent='Reload page';a.href=location.pathname+location.search;a.className='btn';box.append(h,p,a);document.body.replaceChildren(box);
+ box.className='wrap';h.textContent='Connection temporarily unavailable';p.textContent='We could not confirm access right now. Please try again.';
+ a.textContent='Try again';a.href=location.pathname+location.search;a.className='btn';box.append(h,p,a);document.body.replaceChildren(box);
  document.documentElement.style.visibility='visible';h.tabIndex=-1;h.focus();
 }
 async function revalidate(){
@@ -18,6 +18,7 @@ async function revalidate(){
  try{
   const response=await fetch(location.pathname+location.search,{credentials:'same-origin',cache:'no-store',redirect:'error',signal:c.signal});
   if(version!==generation||document.hidden)return;
+  if(response.status===401&&response.headers.get('X-Shell-Session')==='inactive'){stopped=true;conceal();location.reload();return}
   const digest=response.headers.get('X-Shell-View');
   if(!response.ok||!baseline||!digest)throw Error('unavailable');
   if(digest!==baseline){stopped=true;conceal();location.reload();return}

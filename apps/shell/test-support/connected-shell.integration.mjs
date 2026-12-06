@@ -75,7 +75,7 @@ test('assembled Worker reuses Access handoff, displays actual account purchases,
  assert.equal((await c.db.prepare('SELECT revoked_at FROM access_sessions').first()).revoked_at!==null,true);
  assert.equal((await b.visit('/w/'+purchase)).status,303);
  b.jars[origin].set('__Host-shyntesy_shell',oldSession);
- const restored=await b.visit('/w/'+purchase);assert.equal(restored.status,403);assert.doesNotMatch(await restored.text(),/Access confirms/);
+ const restored=await b.visit('/w/'+purchase);assert.equal(restored.status,303);assert.equal(restored.headers.get('Location'),'/auth/sign-in?page=workspace_overview&workspace='+purchase);assert.equal(b.jars[origin].has('__Host-shyntesy_shell'),false);assert.doesNotMatch(await restored.text(),/Access confirms/);
 });
 
 test('returning sign-in resubmits through Access; opening the email in another browser preserves the exact purchase destination using a fresh handshake',async t=>{
@@ -122,7 +122,7 @@ test('purchase-service outage is not an empty account and revocation suppresses 
  await b.handshake('/auth/start?page=home');control.outage=true;
  const failed=await b.visit('/');assert.equal(failed.status,503);assert.match(await failed.text(),/Purchases unavailable/);
  control.outage=false;control.revokeAfterList=true;
- const revoked=await b.visit('/');assert.equal(revoked.status,403);assert.doesNotMatch(await revoked.text(),/View purchase/);
+ const revoked=await b.visit('/');assert.equal(revoked.status,200);assert.equal(b.jars[origin].has('__Host-shyntesy_shell'),false);assert.doesNotMatch(await revoked.text(),/View purchase/);
 });
 test('assembled Worker enforces rate limiter and fails closed on missing keys',async t=>{
  const {browser,control,env}=await setup(t),b=browser();control.rateAllowed=false;
@@ -158,5 +158,12 @@ test('background view checks carry stable digests only after live authority succ
  assert.ok((await first.text()).includes('name="shell-view" content="'+digest+'"'));
  assert.equal((await b.visit('/')).headers.get('X-Shell-View'),digest);
  control.revokeAfterList=true;
- const denied=await b.visit('/');assert.equal(denied.status,403);assert.equal(denied.headers.get('X-Shell-View'),null);
+ const denied=await b.visit('/',{headers:{'Sec-Fetch-Dest':'empty'}});assert.equal(denied.status,401);assert.equal(denied.headers.get('X-Shell-View'),null);assert.equal(denied.headers.get('X-Shell-Session'),'inactive');assert.equal(b.jars[origin].has('__Host-shyntesy_shell'),false);
+});
+
+test('expired real Access session opens public Navigator and its single sign-in link reaches recovery',async t=>{
+ const {c,browser}=await setup(t),b=browser();b.jars[accessOrigin].set('__Host-shyntesy_access',c.rootSession.raw);await b.handshake('/auth/start?page=home');
+ await c.db.prepare('UPDATE access_sessions SET idle_expires_at=unixepoch()-1').run();
+ const home=await b.visit('/');assert.equal(home.status,200);const body=await home.text();assert.match(body,/Customer sign-in/);assert.doesNotMatch(body,/Sign-in could not continue|View purchase/);assert.equal(b.jars[origin].has('__Host-shyntesy_shell'),false);
+ const recovery=await b.handshake('/auth/sign-in');assert.equal(recovery.url.origin,accessOrigin);assert.equal(recovery.url.pathname,'/recover');assert.equal(recovery.response.status,200);
 });
