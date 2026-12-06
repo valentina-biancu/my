@@ -123,3 +123,9 @@ main form input:not([type=hidden]){font:inherit;padding:12px;border:1px solid va
 @media(min-width:861px){.app[data-c="1"] .footer-signout{margin:0}.app[data-c="1"] .footer-signout svg{display:block}.app[data-c="1"] .footer-signout span,.app[data-c="1"] .me>.av{display:none}.app[data-c="1"] .me{justify-content:center;padding-inline:0}}
 @media(max-width:600px){.account-top{flex-wrap:wrap;padding-block:8px;gap:6px}.account-top .bc{order:2;flex-basis:100%}.account-controls{gap:8px}.account-controls .btn{padding-inline:12px}}
 @media print{.footer-signout,.account-controls{display:none!important}}
+
+/* Home rhythm: orient, recognise, open purchases, discover products, explore resources. */
+.hero-heading span{display:block}
+#recognise{margin-top:clamp(32px,4vw,48px)}
+.home-products,.resources-section{margin-top:clamp(64px,8vw,96px)}
+.resources-section{padding-top:32px;border-top:1px solid var(--line);padding-bottom:16px}
