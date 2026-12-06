@@ -117,3 +117,9 @@ main form input:not([type=hidden]){font:inherit;padding:12px;border:1px solid va
 /* Discovery is a separate destination, with breathing room after owned purchases. */
 .explore-section{margin-top:clamp(64px,8vw,96px);padding:clamp(24px,4vw,48px);border:1px solid var(--line);border-radius:20px;background:linear-gradient(135deg,var(--acs),transparent 75%),var(--bg)}
 .explore-section>.sh{margin:0 0 32px}.explore-section>.g2{margin-bottom:0}.explore-section .ac{background:var(--panel)}
+
+/* Account actions stay outside the scrolling purchase list. */
+.me{flex-shrink:0}.me>div{min-width:0}.footer-signout{margin-left:auto;display:inline-flex;align-items:center;justify-content:center;gap:6px;min-width:44px;min-height:44px;color:var(--ac);font-size:.85rem}.footer-signout svg{display:none}.account-controls{display:flex;align-items:center;gap:12px;flex-shrink:0}.account-state{font-size:.8rem;color:var(--mute);white-space:nowrap}.account-controls .btn{white-space:nowrap}
+@media(min-width:861px){.app[data-c="1"] .footer-signout{margin:0}.app[data-c="1"] .footer-signout svg{display:block}.app[data-c="1"] .footer-signout span,.app[data-c="1"] .me>.av{display:none}.app[data-c="1"] .me{justify-content:center;padding-inline:0}}
+@media(max-width:600px){.account-top{flex-wrap:wrap;padding-block:8px;gap:6px}.account-top .bc{order:2;flex-basis:100%}.account-controls{gap:8px}.account-controls .btn{padding-inline:12px}}
+@media print{.footer-signout,.account-controls{display:none!important}}
