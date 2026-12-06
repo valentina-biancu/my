@@ -56,9 +56,14 @@ test('public customer sign-in is in the top navigation',async()=>{
 test('Home shows four purchase cards and the drawer lists all active purchases with total',async()=>{
  const items=Array.from({length:5},(_,i)=>({...p,purchase_id:'purchase-'+(i+1),name:'Example '+(i+1)}));
  const body=await (await render('/',items)).text();
- const section=body.split('<section id="my-products">')[1].split('</section>')[0];
+ const section=body.split('<section id="my-products" class="home-products">')[1].split('</section>')[0];
  assert.equal((section.match(/<article /g)||[]).length,4);
  const nav=body.match(/<nav class="nav"[\s\S]*?<\/nav>/)[0];
  for(const row of items)assert.ok(nav.includes('/w/'+row.purchase_id));
  assert.match(nav,/My Products \(5\)/);
+});
+
+test('furthest access end leads Home, products and drawer even when another purchase is newer',async()=>{
+ const items=[{...p,purchase_id:'new-single',access_from:'2026-12-06T10:00:00.000Z',access_until:'2027-03-06T10:00:00.000Z'}, {...p,purchase_id:'earlier-bundle',offer_code:'navigator_bundle',name:'Bundle',access_until:'2027-07-29T10:00:00.000Z',products:['clarify','navigate','prevent'].map(code=>({code,can_open:true}))}, {...p,purchase_id:'ending-soon',access_until:'2026-12-10T10:00:00.000Z'}];
+ for(const path of ['/','/products']){const body=await (await render(path,items)).text();const nav=body.match(/<nav class="nav"[\s\S]*?<\/nav>/)[0];const main=body.split('id="my-products"')[1];for(const part of [nav,main]){assert.ok(part.indexOf('/w/earlier-bundle')<part.indexOf('/w/new-single'));assert.ok(part.indexOf('/w/new-single')<part.indexOf('/w/ending-soon'));}}
 });
