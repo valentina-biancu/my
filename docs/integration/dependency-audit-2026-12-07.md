@@ -25,8 +25,9 @@ therefore runs the actual bundle in Wrangler's local Workers runtime instead
 of importing it into Node. It retains the HTTP status, content type and rendered
 preview-metadata assertions. This is local runtime evidence, not a browser pass.
 
-Dependency boundary checks exclude generated bundles and third-party modules;
-application and shared-package source boundaries remain enforced.
+Dependency boundary checks exclude generated bundles and stop traversal inside
+third-party code while retaining the dependency edges. Application and
+shared-package source boundaries remain enforced.
 
 Minified Vinext property chains produced false positives in the secret scanner.
 JWT candidates now require a decodable JSON header with an algorithm field.
