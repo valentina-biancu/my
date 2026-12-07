@@ -7,6 +7,10 @@ on:
 jobs:
   verify:
     runs-on: ubuntu-latest
+    env:
+      TURBO_TELEMETRY_DISABLED: "1"
+      NEXT_TELEMETRY_DISABLED: "1"
+      WRANGLER_SEND_METRICS: "false"
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }        # Turbo affected needs history
@@ -26,7 +30,7 @@ jobs:
       - run: npx depcruise apps packages --config .dependency-cruiser.cjs
       - run: npm run verify:secrets
       - run: npm run verify:bindings
-      - run: npm audit --audit-level=critical
+      - run: npm audit --audit-level=moderate
       # Bundle-size dry-run — enabled for prevent at its adoption, when the
       # first app with a wrangler config entered the graph (Runbook §3.7).
       # Further apps join as they are adopted.

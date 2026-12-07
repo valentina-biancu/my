@@ -79,14 +79,16 @@ test('returning sign-in resubmits through Access; opening the email in another b
  assert.equal((await c.db.prepare('SELECT count(*) n FROM shell_auth WHERE consumed_at IS NOT NULL').first()).n,1);
 });
 
-test('an existing active account with no purchases can resubmit and sign in through the same HTTP flow',async t=>{
+test('an account without purchases cannot obtain a recovery link or Shell session',async t=>{
  const {c,browser}=await setup(t),b=browser();
- await c.db.prepare("INSERT INTO customers(id,email_normalized,email_original,status,created_at,updated_at) VALUES ('free-account','free@example.invalid','free@example.invalid','active',unixepoch(),unixepoch())").run();
- await b.visit(accessOrigin+'/api/recovery',{method:'POST',headers:{Origin:accessOrigin},body:new URLSearchParams({email:'free@example.invalid',destination:JSON.stringify({page:'home',workspace_id:null})})});
- const link=c.emails[0].text.match(/https:\/\/access.test\/magic\?token=\S+/)[0];await b.visit(link);
- const redeem=await b.visit(accessOrigin+'/api/magic/redeem',{method:'POST',headers:{Origin:accessOrigin}});
- const finish=await b.handshake(redeem.headers.get('Location'));assert.match(await finish.response.text(),/free-account$/);
- assert.equal((await c.db.prepare("SELECT count(*) n FROM purchases WHERE customer_id='free-account'").first()).n,0);
+ await c.db.prepare("INSERT INTO customers(id,email_normalized,email_original,status,created_at,updated_at) VALUES ('no-purchase','visitor@example.invalid','visitor@example.invalid','active',unixepoch(),unixepoch())").run();
+ const recover=email=>b.visit(accessOrigin+'/api/recovery',{method:'POST',headers:{Origin:accessOrigin},body:new URLSearchParams({email,destination:JSON.stringify({page:'home',workspace_id:null})})});
+ const known=await recover('visitor@example.invalid'),unknown=await recover('unknown@example.invalid');
+ assert.equal(known.status,unknown.status);
+ assert.equal(await known.text(),await unknown.text());
+ assert.equal(c.emails.length,0);
+ assert.equal(b.jars[origin].has('__Host-shyntesy_shell'),false);
+ assert.equal((await c.db.prepare("SELECT count(*) n FROM purchases WHERE customer_id='no-purchase'").first()).n,0);
 });
 
 test('malformed callback and external destination cannot create a cookie or redirect outside the configured origins',async t=>{

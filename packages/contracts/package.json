@@ -8,6 +8,9 @@
     "./runtime": "./src/runtime/index.ts"
   },
   "dependencies": {
-    "zod": "^3"
+    "zod": "4.6.7"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
   }
 }
