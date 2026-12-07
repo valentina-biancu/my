@@ -6,6 +6,8 @@
  * rules.
  */
 module.exports = {
+  // Cruise source boundaries, not generated bundles or third-party modules.
+  options: { exclude: "(^|/)(dist|node_modules|\\.next)/", doNotFollow: { path: "node_modules" } },
   forbidden: [
     {
       name: "no-app-to-app",
