@@ -1,0 +1,300 @@
+// Run with PLAYWRIGHT_MODULE=<absolute module path>, CHROMIUM_EXECUTABLE=<path>,
+// RECORDS_ROOT=<Records pilot checkout>. Test dependencies are not production dependencies.
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { mkdtemp, rm, mkdir, readFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, resolve, dirname } from "node:path";
+import { pathToFileURL, fileURLToPath } from "node:url";
+const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
+if (
+  !process.env.PLAYWRIGHT_MODULE ||
+  !process.env.CHROMIUM_EXECUTABLE ||
+  !process.env.RECORDS_ROOT
+)
+  throw Error(
+    "Provide PLAYWRIGHT_MODULE, CHROMIUM_EXECUTABLE and RECORDS_ROOT",
+  );
+const { chromium } = await import(pathToFileURL(process.env.PLAYWRIGHT_MODULE));
+const directory = await mkdtemp(join(tmpdir(), "hf-action-browser-")),
+  port = 4327,
+  origin = `http://127.0.0.1:${port}`;
+const server = spawn(process.execPath, [
+  join(root, "apps/shell/pilot/server.mjs"),
+  "--synthetic",
+  "--records-root",
+  process.env.RECORDS_ROOT,
+  "--data-dir",
+  directory,
+  "--port",
+  String(port),
+]);
+await new Promise((ok, no) => {
+  const t = setTimeout(() => no(Error("server timeout")), 10000);
+  server.stdout.once("data", () => {
+    clearTimeout(t);
+    ok();
+  });
+  server.once("error", no);
+  server.once("exit", () => no(Error("server exited")));
+});
+let browser,
+  count = 0;
+const errors = [];
+const check = (name) => {
+  count++;
+  console.log("PASS " + name);
+};
+try {
+  browser = await chromium.launch({
+    executablePath: process.env.CHROMIUM_EXECUTABLE,
+    headless: true,
+    args: [
+      "--no-sandbox",
+      "--disable-dev-shm-usage",
+      "--no-zygote",
+      "--single-process",
+      "--use-gl=angle",
+      "--use-angle=swiftshader",
+    ],
+  });
+  const context = await browser.newContext({
+    viewport: { width: 1366, height: 900 },
+    acceptDownloads: true,
+  });
+  context.on("page", (p) => p.on("pageerror", (e) => errors.push(e.message)));
+  const page = await context.newPage();
+  const url = origin + "/w/synthetic-prevent/action-plan";
+  await page.goto(url);
+  await page.locator("#ap-list").getByText("No saved actions yet.").waitFor();
+  await page.locator("#tab-start").focus();
+  await page.keyboard.press("ArrowRight");
+  assert.equal(
+    await page.locator("#tab-do").getAttribute("aria-selected"),
+    "true",
+  );
+  await page
+    .locator("#ap-description")
+    .fill("Synthetic action <script>not executable</script>");
+  await page.locator("#ap-save").click();
+  await page
+    .getByText("Saved to the local synthetic Records store", { exact: true })
+    .waitFor();
+  const savedUrl = page.url();
+  assert.match(savedUrl, /record=/);
+  check("description-only save and keyboard tabs");
+  await page.reload();
+  await page
+    .locator("#ap-editor-title")
+    .getByText("Edit action", { exact: true })
+    .waitFor();
+  assert.equal(
+    await page.locator("#ap-description").inputValue(),
+    "Synthetic action <script>not executable</script>",
+  );
+  check("reopen exact saved action after reload");
+  await page.locator("#ap-review").selectOption("date");
+  await page.locator("#ap-review_date").fill("unfinished review text");
+  await page
+    .locator("#ap-purpose")
+    .fill("Optional purpose deliberately excluded");
+  await page.locator("#ap-save").click();
+  await page
+    .getByText("Saved to the local synthetic Records store", { exact: true })
+    .waitFor();
+  check("unfinished review survives save");
+  await page.locator("#tab-carry").click();
+  await page.locator("[name=output][value=purpose]").uncheck();
+  await page.locator("#ap-preview-output").click();
+  await page.locator("#ap-output").waitFor({ state: "visible" });
+  const outputText = await page.locator("#ap-output").innerText();
+  assert.match(outputText, /Review arrangement not completed/);
+  assert.doesNotMatch(outputText, /Optional purpose|unfinished review text/);
+  check("selected output excludes deselected and unfinished content");
+  const downloading = page.waitForEvent("download");
+  await page.locator("#ap-download").click();
+  const download = await downloading;
+  const json = JSON.parse(await readFile(await download.path(), "utf8"));
+  assert.equal(
+    json.description,
+    "Synthetic action <script>not executable</script>",
+  );
+  assert.equal(json.purpose, undefined);
+  check("actual JSON download contains only projection");
+  await page.evaluate(() => window.dispatchEvent(new Event("beforeprint")));
+  assert.match(
+    await page.locator("#ap-print-document").textContent(),
+    /Synthetic action/,
+  );
+  await page.emulateMedia({ media: "print" });
+  assert.equal(await page.locator(".app").isVisible(), false);
+  assert.equal(await page.locator("#ap-print-document").isVisible(), true);
+  await page.evaluate(() => window.dispatchEvent(new Event("afterprint")));
+  assert.equal(await page.locator("#ap-print-document").textContent(), "");
+  await page.evaluate(() => window.dispatchEvent(new Event("beforeprint")));
+  assert.match(
+    await page.locator("#ap-print-document").textContent(),
+    /Synthetic action/,
+  );
+  await page.emulateMedia({ media: "screen" });
+  check("print-only projection, cleanup and repeated preparation");
+  await page.locator("#tab-do").click();
+  const other = await context.newPage();
+  await other.goto(savedUrl);
+  await other
+    .locator("#ap-editor-title")
+    .getByText("Edit action", { exact: true })
+    .waitFor();
+  await page.locator("#ap-purpose").fill("First tab purpose");
+  await page.locator("#ap-save").click();
+  await page
+    .getByText("Saved to the local synthetic Records store", { exact: true })
+    .waitFor();
+  await other.locator("#ap-purpose").fill("Second tab purpose");
+  await other.locator("#ap-save").click();
+  await other.locator("#ap-conflict").waitFor({ state: "visible" });
+  assert.equal(
+    await other.locator("#ap-purpose").inputValue(),
+    "Second tab purpose",
+  );
+  await other.locator("#ap-rebase").click();
+  await other.locator("#ap-save").click();
+  await other
+    .getByText("Saved to the local synthetic Records store", { exact: true })
+    .waitFor();
+  check("two-tab conflict preserves edits and explicit new revision");
+  await other.close();
+  await page.reload();
+  await page
+    .locator("#ap-editor-title")
+    .getByText("Edit action", { exact: true })
+    .waitFor();
+  let intercepted = false;
+  await page.route("**/pilot/api/save", async (route) => {
+    if (!intercepted) {
+      intercepted = true;
+      await route.fetch();
+      await route.abort("failed");
+    } else await route.continue();
+  });
+  await page.locator("#ap-purpose").fill("Lost acknowledgement");
+  await page.locator("#ap-save").click();
+  await page.locator("#ap-retry").waitFor({ state: "visible" });
+  await page.locator("#ap-retry").click();
+  await page
+    .getByText("Saved to the local synthetic Records store", { exact: true })
+    .waitFor();
+  const record = new URL(page.url()).searchParams.get("record"),
+    versions = await (
+      await page.request.get(
+        origin +
+          "/pilot/api/versions?workspace=synthetic-prevent&record=" +
+          record,
+      )
+    ).json();
+  assert.equal(versions.length, 5);
+  check("lost save acknowledgement retries without duplicate revision");
+  await page.unroute("**/pilot/api/save");
+  let releaseSave, saveReached;
+  const saveGate = new Promise((ok) => (releaseSave = ok)),
+    reached = new Promise((ok) => (saveReached = ok));
+  await page.route("**/pilot/api/save", async (route) => {
+    saveReached();
+    await saveGate;
+    await route.continue();
+  });
+  await page.locator("#ap-purpose").fill("Text submitted");
+  await page.locator("#ap-save").click();
+  await reached;
+  await page.locator("#ap-purpose").fill("Newer text while saving");
+  releaseSave();
+  await page
+    .getByText("Saved earlier edits. Newer edits are not saved yet.", {
+      exact: true,
+    })
+    .waitFor();
+  assert.equal(
+    await page.locator("#ap-purpose").inputValue(),
+    "Newer text while saving",
+  );
+  await page.unroute("**/pilot/api/save");
+  await page.locator("#ap-save").click();
+  await page
+    .getByText("Saved to the local synthetic Records store", { exact: true })
+    .waitFor();
+  check("editing during save preserves newer unsaved text");
+  let releaseOutput, outputReached;
+  const outputGate = new Promise((ok) => (releaseOutput = ok)),
+    outputStarted = new Promise((ok) => (outputReached = ok));
+  await page.route("**/pilot/api/output", async (route) => {
+    const response = await route.fetch();
+    outputReached();
+    await outputGate;
+    await route.fulfill({ response });
+  });
+  await page.locator("#tab-carry").click();
+  await page.locator("#ap-preview-output").click();
+  await outputStarted;
+  await page.locator("[name=output][value=review]").uncheck();
+  releaseOutput();
+  await page.waitForResponse("**/pilot/api/output");
+  assert.equal(await page.locator("#ap-print").isDisabled(), true);
+  assert.equal(await page.locator("#ap-output").isVisible(), false);
+  check("late preview cannot restore deselected output");
+  await page.unroute("**/pilot/api/output");
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.locator("#mb").click();
+  assert.equal(await page.locator("#mainwrap").evaluate((e) => e.inert), true);
+  const focusables = page.locator("#sb a, #sb button");
+  await focusables.last().focus();
+  await page.keyboard.press("Tab");
+  assert.equal(
+    await focusables.first().evaluate((e) => e === document.activeElement),
+    true,
+  );
+  await page.keyboard.press("Escape");
+  assert.equal(await page.locator("#sb").evaluate((e) => e.inert), true);
+  await page.waitForFunction(
+    () => document.getElementById("sb").getBoundingClientRect().right <= 0,
+  );
+  assert.equal(await page.evaluate(() => document.activeElement.id), "mb");
+  assert.equal(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+    true,
+  );
+  check("mobile drawer focus trap, inert, Escape, focus return and page width");
+  await page.locator("#tab-do").click();
+  await page.locator("#ap-description").fill("Unsaved change");
+  await page.evaluate(() => window.dispatchEvent(new Event("beforeprint")));
+  assert.match(
+    await page.locator("#ap-print-document").textContent(),
+    /Choose your Action Plan output first/,
+  );
+  check("unsaved edit clears printable output");
+  const shot = join(root, "test-results/action-plan");
+  await mkdir(shot, { recursive: true });
+  await page.evaluate(() => (document.querySelector(".scroll").scrollTop = 0));
+  await page.screenshot({ path: join(shot, "mobile.png"), fullPage: true });
+  await page.setViewportSize({ width: 1366, height: 900 });
+  await page.evaluate(() => (document.querySelector(".scroll").scrollTop = 0));
+  await page.screenshot({ path: join(shot, "desktop.png"), fullPage: true });
+  assert.deepEqual(errors, []);
+  check("no uncaught browser script errors");
+  console.log(
+    JSON.stringify({
+      checks: count,
+      browser: await browser.version(),
+      real_browser: true,
+      synthetic_only: true,
+      native_print_dialog_tested: false,
+      screen_reader_tested: false,
+    }),
+  );
+} finally {
+  await browser?.close();
+  server.kill();
+  await new Promise((ok) => server.once("exit", ok));
+  await rm(directory, { recursive: true, force: true });
+}
