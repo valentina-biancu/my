@@ -78,6 +78,53 @@ try {
     "true",
   );
   await page.locator("#ap-new").click();
+  // Check real computed foreground/background pairs, including the theme switch.
+  for (const theme of ["dark", "light"]) {
+    await page.evaluate(
+      (t) => (document.documentElement.dataset.theme = t),
+      theme,
+    );
+    const colours = await page
+      .locator(".ap-field textarea, .ap-field input, .ap-field select")
+      .evaluateAll((nodes) =>
+        nodes.map((n) => {
+          const s = getComputedStyle(n);
+          return {
+            id: n.id,
+            text: s.color,
+            background: s.backgroundColor,
+            caret: s.caretColor,
+          };
+        }),
+      );
+    const luminance = (colour) => {
+      const rgb = colour
+        .match(/[\d.]+/g)
+        .slice(0, 3)
+        .map(Number)
+        .map((v) => {
+          v /= 255;
+          return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+        });
+      return rgb[0] * 0.2126 + rgb[1] * 0.7152 + rgb[2] * 0.0722;
+    };
+    for (const c of colours) {
+      const a = luminance(c.text),
+        b = luminance(c.background);
+      assert.ok(
+        (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05) >= 4.5,
+        `${theme}: unreadable ${c.id}`,
+      );
+      assert.equal(c.caret, c.text, `${theme}: invisible caret ${c.id}`);
+    }
+    await page.locator("#ap-description").fill("Visible typed text");
+    assert.equal(
+      await page.locator("#ap-description").inputValue(),
+      "Visible typed text",
+    );
+  }
+  check("input text and caret remain readable in dark and light themes");
+
   await page
     .locator("#ap-description")
     .fill("Synthetic action <script>not executable</script>");

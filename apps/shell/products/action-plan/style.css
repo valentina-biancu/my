@@ -104,14 +104,28 @@
 .ap-field input,
 .ap-field select {
   font: 400 1rem/1.5 system-ui;
-  color: inherit;
-  background: var(--card, #fff);
+  color: var(--text);
+  caret-color: var(--text);
+  background: var(--panel);
   border: 1px solid var(--line, #aaa);
   border-radius: 10px;
   padding: 12px;
   width: 100%;
   min-height: 48px;
   box-sizing: border-box;
+}
+.ap-field textarea::placeholder,
+.ap-field input::placeholder {
+  color: var(--mute);
+  opacity: 1;
+}
+.ap-field option {
+  color: var(--text);
+  background: var(--panel);
+}
+.ap-field small {
+  color: var(--mute);
+  font-weight: 400;
 }
 .ap-field textarea {
   resize: vertical;
