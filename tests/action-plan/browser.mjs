@@ -155,13 +155,52 @@ try {
     .getByText("Saved to the local synthetic Records store", { exact: true })
     .waitFor();
   check("unfinished review survives save");
+  await page.locator("#ap-start").fill("Next Monday");
+  await page.locator("#ap-frequency").fill("Four evenings a week");
+  await page.locator("#ap-tracking").fill("Tick each walk on my calendar");
+  await page.locator("#ap-goal").fill("Walk comfortably for twenty minutes");
+  await page
+    .locator("#ap-support")
+    .evaluate((e) => (e.closest("details").open = true));
+  await page.locator("#ap-support").fill("SUPPORT_PRIVATE_CANARY");
+  await page
+    .locator("#ap-backup")
+    .evaluate((e) => (e.closest("details").open = true));
+  await page.locator("#ap-backup").fill("Indoor walk if it rains");
+  await page.locator("#ap-question").fill("QUESTION_PRIVATE_CANARY");
+  await page.locator("#ap-discussion").selectOption("agreed");
+  await page.locator("#ap-save").click();
+  await page
+    .getByText("Saved to the local synthetic Records store", { exact: true })
+    .waitFor();
+  await page.reload();
+  await page.locator("#ap-start").waitFor();
+  assert.equal(await page.locator("#ap-start").inputValue(), "Next Monday");
+  assert.equal(
+    await page.locator("#ap-frequency").inputValue(),
+    "Four evenings a week",
+  );
+  assert.equal(
+    await page.locator("#ap-backup").inputValue(),
+    "Indoor walk if it rains",
+  );
+  assert.equal(await page.locator("#ap-discussion").inputValue(), "agreed");
+  check("SMARTER details and reported agreement persist on reopen");
+
   await page.locator("#tab-carry").click();
   await page.locator("[name=output][value=purpose]").uncheck();
+  await page.locator("[name=output][value=support]").uncheck();
+  await page.locator("[name=output][value=question]").uncheck();
   await page.locator("#ap-preview-output").click();
   await page.locator("#ap-output").waitFor({ state: "visible" });
   const outputText = await page.locator("#ap-output").innerText();
   assert.match(outputText, /Review arrangement not completed/);
-  assert.doesNotMatch(outputText, /Optional purpose|unfinished review text/);
+  assert.doesNotMatch(
+    outputText,
+    /Optional purpose|unfinished review text|SUPPORT_PRIVATE_CANARY|QUESTION_PRIVATE_CANARY/,
+  );
+  assert.match(outputText, /Indoor walk if it rains/);
+  assert.match(outputText, /Agreement reported by the customer/);
   check("selected output excludes deselected and unfinished content");
   const downloading = page.waitForEvent("download");
   await page.locator("#ap-download").click();
@@ -171,7 +210,10 @@ try {
     html,
     /Synthetic action &lt;script&gt;not executable&lt;\/script&gt;/,
   );
-  assert.doesNotMatch(html, /Optional purpose|unfinished review text|<script>/);
+  assert.doesNotMatch(
+    html,
+    /Optional purpose|unfinished review text|SUPPORT_PRIVATE_CANARY|QUESTION_PRIVATE_CANARY|<script>/,
+  );
   assert.match(
     await page.locator("#ap-output-status").textContent(),
     /Confirmed snapshot/,
@@ -240,6 +282,13 @@ try {
     .locator("#ap-editor-title")
     .getByText("Edit action", { exact: true })
     .waitFor();
+  const priorVersions = await (
+    await page.request.get(
+      origin +
+        "/pilot/api/versions?workspace=synthetic-prevent&record=" +
+        new URL(page.url()).searchParams.get("record"),
+    )
+  ).json();
   let intercepted = false;
   await page.route("**/pilot/api/save", async (route) => {
     if (!intercepted) {
@@ -263,7 +312,7 @@ try {
           record,
       )
     ).json();
-  assert.equal(versions.length, 5);
+  assert.equal(versions.length, priorVersions.length + 1);
   check("lost save acknowledgement retries without duplicate revision");
   await page.unroute("**/pilot/api/save");
   let releaseSave, saveReached;

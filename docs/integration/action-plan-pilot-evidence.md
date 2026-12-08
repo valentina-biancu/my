@@ -58,3 +58,9 @@ The 13 browser checks use the same test runner and now exercise actual framework
 ## Input readability correction — 8 December 2026
 
 The pilot had used an undefined `--card` variable with a white fallback while inheriting pale dark-theme text. It now uses the Shell's `--panel`/`--text` pair, with matching caret and explicit placeholder/option colours. The browser suite now has **14 passing checks**, including computed input text contrast of at least 4.5:1 and caret checks in both dark and light themes. All 58 Shell tests also pass. This correction changes labels/help text and styling, not the Records payload or permissions. The practical field gaps raised in customer review are recorded in the run guide.
+
+## SMARTER update — 8 December 2026
+
+Records `fixture:ci`: **782 tests passed**, including 27 Action Plan/output cases. Shell: **58 tests passed**. Real Chromium: **15 browser checks passed**. The added journey saves/reopens SMARTER fields and reported health-team agreement, includes a backup plan in output while excluding support/question/motivation, and exercises the existing conflict/retry protections with the larger payload. A revision-count assertion now measures the count before retry and requires exactly one added version, rather than assuming a fixed number of earlier saves. Dark/light contrast verification remains part of the browser run.
+
+This extends the local pilot only. Timing remains literal optional text; there is no reminder system or clinical success claim. Native print-dialog and screen-reader testing remain outstanding.

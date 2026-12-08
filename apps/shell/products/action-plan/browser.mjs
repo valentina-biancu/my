@@ -1,3 +1,19 @@
+const PLANNING_FIELDS = [
+  "start",
+  "frequency",
+  "target",
+  "baseline",
+  "task",
+  "tracking",
+  "goal",
+  "enjoyment",
+  "resources",
+  "support",
+  "manageable",
+  "barrier",
+  "backup",
+  "question",
+];
 const $ = (id) => document.getElementById(id),
   root = document.querySelector(".ap"),
   form = $("ap-form");
@@ -90,7 +106,8 @@ function visibility() {
   const d = form.elements.discussion.value,
     r = form.elements.review.value,
     e = form.elements.effective.value;
-  $("ap-discussion-fields").hidden = d !== "discussed";
+  $("ap-discussion-fields").hidden = !["discussed", "agreed"].includes(d);
+  form.elements.outcome.closest("label").hidden = d === "agreed";
   $("ap-review-date-fields").hidden = !["date", "appointment"].includes(r);
   $("ap-review-detail-fields").hidden = ![
     "event",
@@ -104,12 +121,18 @@ function value() {
   return {
     description: f.description,
     purpose: f.purpose,
+    planning: Object.fromEntries(PLANNING_FIELDS.map((k) => [k, f[k] ?? ""])),
     source: { kind: f.source, detail: f.source_detail },
     discussion: {
-      state: f.discussion,
-      outcome: f.discussion === "discussed" ? f.outcome : "not_recorded",
-      who: f.discussion === "discussed" ? f.who : "",
-      when: f.discussion === "discussed" ? f.when : "",
+      state: f.discussion === "agreed" ? "discussed" : f.discussion,
+      outcome:
+        f.discussion === "agreed"
+          ? "agreement"
+          : f.discussion === "discussed"
+            ? f.outcome
+            : "not_recorded",
+      who: ["discussed", "agreed"].includes(f.discussion) ? f.who : "",
+      when: ["discussed", "agreed"].includes(f.discussion) ? f.when : "",
     },
     progress: f.progress,
     review: {
@@ -141,11 +164,17 @@ function fill(s) {
     effective: { kind: "recorded", date: "" },
   };
   const fields = {
+    ...Object.fromEntries(
+      PLANNING_FIELDS.map((k) => [k, a.planning?.[k] ?? ""]),
+    ),
     description: a.description,
     purpose: a.purpose,
     source: a.source.kind,
     source_detail: a.source.detail,
-    discussion: a.discussion.state,
+    discussion:
+      a.discussion.state === "discussed" && a.discussion.outcome === "agreement"
+        ? "agreed"
+        : a.discussion.state,
     outcome: a.discussion.outcome,
     who: a.discussion.who,
     when: a.discussion.when,
@@ -643,6 +672,7 @@ $("ap-preview-output").onclick = async () => {
     )
       throw Error("selection unavailable");
     const optional = [
+      ...PLANNING_FIELDS,
       "purpose",
       "source_detail",
       "discussion_detail",

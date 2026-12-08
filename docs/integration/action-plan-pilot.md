@@ -61,7 +61,7 @@ No sign-in/sign-out is simulated in this local harness. Real customer sign-in co
 
 ## What is deliberately narrow
 
-- Description, purpose, source, discussion/outcome, progress, review and effective-date choice are implemented. Responsibility, practical needs, independent questions, links, private annotations, copying and programme membership are deferred.
+- Description, optional SMARTER planning, purpose, source, discussion/outcome, progress, review and effective-date choice are implemented. Independently linked questions, links, private annotations, copying and programme membership are deferred.
 - **Save is explicit.** This pilot does not introduce an unagreed autosave timer. A pending retry retains the same command; newer typing remains unsaved until the next explicit save.
 - Start, My plan and Print follow the supplied Action Plan pilot design. Learn, Explore and Evidence await approved content; empty tabs are not displayed.
 - The action list groups review-due, underway/paused, planned, exploring and completed/stopped actions. The full archive policy is not implemented.
@@ -82,21 +82,18 @@ The existing framework requires an active output grant. This synthetic compositi
 
 Saved actions use the existing encrypted record services and local file persistence. Preview tokens, output receipts and delivery state use the framework's in-memory repository. Restarting invalidates those outputs, not the saved actions. Neither synthetic authority nor local keys are production security.
 
-## Review feedback: practical action details
+## SMARTER action planning update
 
-The form uses the Shell's paired text/panel colours in both themes. Labels now distinguish the action title, why it matters, source, discussion and review; a review date is not a target/start date.
+Only the action description is required. Start timing appears immediately afterwards. Optional groups cover:
 
-The owner's exercise and health-team preparation examples identify the next field mapping work:
+- Start, frequency and target/duration (free text, preserving phrases such as “next Monday”).
+- Current starting point and practical task details.
+- Time/resources, support and a manageable start, revealed through an expandable prompt.
+- Barriers and a backup plan, revealed through a second expandable prompt.
+- Progress tracking, goal, enjoyment/motivation and why the action is worthwhile.
+- A question for the health team, source and reported discussion/agreement.
+- Review timing, distinct from action timing and recorded/effective dates.
 
-| Information | Current pilot | Required distinction before adding it |
-| --- | --- | --- |
-| Action title | Saved as description | Only required field for an unfinished action |
-| Why this matters | Saved as purpose; independently selectable for output | Do not mix in unrelated private notes |
-| Target timing | Not yet a separate field | Preserve relative wording; do not reinterpret as review/effective date |
-| Frequency | Not yet implemented | Repeating actions and one-off actions differ |
-| Specific action/task | Currently can be described in the title | A separate detail needs its own mapping and output selection |
-| Barrier and backup plan | Not yet implemented | Preserve separately from purpose so it can be included when purpose is excluded |
-| Support person | Not yet implemented | Separate from the person involved in a past health-team discussion |
-| Question for the health team | Not yet implemented | Separate question/link model; do not treat as discussion outcome or professional advice |
+“Agreed this action with my health team” maps to discussed + customer-reported agreement. It does not assert independent professional verification. Each practical field can be separately excluded from the selected output. Planning fields are optional text in the pilot codec; earlier saved actions with no planning block reopen with empty optional fields. They do not create reminders, a measurement log, an independently linked question record or a clinical recommendation.
 
-These examples are test inputs, not clinical recommendations. Additional fields must be traced through saved revisions, reload, conflicts and output redaction before presenting them as working. Dates/frequency should not become universal required fields: description-only saving remains an established requirement.
+Review with two invented actions: one recurring activity and one appointment task. Save with only a title first, add planning details, reload, and confirm the same details return. For output, exclude motivation/support/question while retaining the backup plan; check both the preview and downloaded HTML.
