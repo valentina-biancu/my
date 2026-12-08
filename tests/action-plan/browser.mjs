@@ -66,13 +66,18 @@ try {
   const page = await context.newPage();
   const url = origin + "/w/synthetic-prevent/action-plan";
   await page.goto(url);
-  await page.locator("#ap-list").getByText("No saved actions yet.").waitFor();
+  await page.waitForFunction(() =>
+    document
+      .getElementById("ap-list")
+      .textContent.includes("No saved actions yet."),
+  );
   await page.locator("#tab-start").focus();
   await page.keyboard.press("ArrowRight");
   assert.equal(
     await page.locator("#tab-do").getAttribute("aria-selected"),
     "true",
   );
+  await page.locator("#ap-new").click();
   await page
     .locator("#ap-description")
     .fill("Synthetic action <script>not executable</script>");
@@ -114,17 +119,27 @@ try {
   const downloading = page.waitForEvent("download");
   await page.locator("#ap-download").click();
   const download = await downloading;
-  const json = JSON.parse(await readFile(await download.path(), "utf8"));
-  assert.equal(
-    json.description,
-    "Synthetic action <script>not executable</script>",
-  );
-  assert.equal(json.purpose, undefined);
-  check("actual JSON download contains only projection");
-  await page.evaluate(() => window.dispatchEvent(new Event("beforeprint")));
+  const html = await readFile(await download.path(), "utf8");
   assert.match(
-    await page.locator("#ap-print-document").textContent(),
-    /Synthetic action/,
+    html,
+    /Synthetic action &lt;script&gt;not executable&lt;\/script&gt;/,
+  );
+  assert.doesNotMatch(html, /Optional purpose|unfinished review text|<script>/);
+  assert.match(
+    await page.locator("#ap-output-status").textContent(),
+    /Confirmed snapshot/,
+  );
+  check(
+    "framework confirmation and HTML download contain only selected information",
+  );
+  await page.evaluate(() => {
+    window.print = () => window.dispatchEvent(new Event("beforeprint"));
+  });
+  await page.locator("#ap-print").click();
+  await page.waitForFunction(() =>
+    document
+      .getElementById("ap-print-document")
+      .textContent.includes("Synthetic action"),
   );
   await page.emulateMedia({ media: "print" });
   assert.equal(await page.locator(".app").isVisible(), false);
@@ -134,10 +149,19 @@ try {
   await page.evaluate(() => window.dispatchEvent(new Event("beforeprint")));
   assert.match(
     await page.locator("#ap-print-document").textContent(),
-    /Synthetic action/,
+    /Confirm your selected/,
   );
   await page.emulateMedia({ media: "screen" });
-  check("print-only projection, cleanup and repeated preparation");
+  await page.locator("#ap-print").click();
+  await page.waitForFunction(() =>
+    document
+      .getElementById("ap-print-document")
+      .textContent.includes("Synthetic action"),
+  );
+  await page.evaluate(() => window.dispatchEvent(new Event("afterprint")));
+  check(
+    "print isolation, cancel cleanup, native-print guidance and repeat delivery",
+  );
   await page.locator("#tab-do").click();
   const other = await context.newPage();
   await other.goto(savedUrl);
@@ -270,7 +294,7 @@ try {
   await page.evaluate(() => window.dispatchEvent(new Event("beforeprint")));
   assert.match(
     await page.locator("#ap-print-document").textContent(),
-    /Choose your Action Plan output first/,
+    /Confirm your selected Action Plan output first/,
   );
   check("unsaved edit clears printable output");
   const shot = join(root, "test-results/action-plan");

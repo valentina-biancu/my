@@ -9,11 +9,17 @@ let saved = null,
   conflict = null,
   output = null,
   baseline = "",
-  outputGeneration = 0;
+  outputGeneration = 0,
+  rows = [],
+  selectedRecords = new Set(),
+  purpose = "health_team_discussion",
+  outputBusy = false,
+  delivered = null;
 const status = (s) => ($("ap-status").textContent = s);
 function clearOutput() {
   outputGeneration++;
   output = null;
+  delivered = null;
   $("ap-output").hidden = true;
   $("ap-output").replaceChildren();
   $("ap-print").disabled = $("ap-download").disabled = true;
@@ -50,9 +56,35 @@ tabs.forEach((tab, i) => {
     }
   };
 });
-document.querySelector("[data-open-do]").onclick = () => {
-  showTab("do");
-  $("ap-description").focus();
+function editor(on) {
+  $("ap-editor").hidden = !on;
+  $("ap-plan-list").hidden = on;
+}
+for (const button of document.querySelectorAll("[data-open-do]"))
+  button.onclick = () => {
+    showTab("do");
+    if (button.dataset.openDo === "look") {
+      editor(false);
+      return;
+    }
+    if (busy || pending || dirty) {
+      editor(true);
+      return;
+    }
+    fill(null);
+    editor(true);
+    if (button.dataset.openDo === "chosen") form.elements.source.value = "self";
+    if (button.dataset.openDo === "discussed") {
+      form.elements.source.value = "health_team";
+      form.elements.discussion.value = "discussed";
+    }
+    baseline = JSON.stringify(value());
+    visibility();
+    $("ap-description").focus();
+  };
+$("ap-plan-back").onclick = () => {
+  editor(false);
+  list();
 };
 function visibility() {
   const d = form.elements.discussion.value,
@@ -234,6 +266,7 @@ async function load(record) {
   );
   await historyList();
   showTab("do");
+  editor(true);
   $("ap-description").focus();
 }
 // Keep browser history and revision history distinct.
@@ -241,27 +274,82 @@ const historyList = history;
 async function list() {
   const container = $("ap-list");
   try {
-    const rows = await api("list?workspace=" + encodeURIComponent(workspace));
+    rows = await api("list?workspace=" + encodeURIComponent(workspace));
+    renderSelections();
     container.replaceChildren();
     if (!rows.length) {
       container.textContent = "No saved actions yet.";
       return;
     }
-    for (const row of rows) {
-      const div = document.createElement("div");
-      div.className = "ap-action-row";
-      const label = document.createElement("span");
-      label.textContent = row.action.description;
-      const b = document.createElement("button");
-      b.className = "btn";
-      b.textContent = "Open";
-      b.onclick = () =>
-        load(row.record_id).catch(() => {
-          $("ap-error").textContent = "This action could not be opened.";
-        });
-      div.append(label, b);
-      container.append(div);
-    }
+    const today = new Intl.DateTimeFormat("en-CA", {
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(new Date());
+    const group = (r) => {
+      const a = r.action;
+      if (["completed", "stopped"].includes(a.progress)) return 4;
+      if (
+        a.progress !== "exploring" &&
+        ["date", "appointment"].includes(a.review.kind) &&
+        /^\d{4}-\d{2}-\d{2}$/.test(a.review.date) &&
+        Number.isFinite(Date.parse(a.review.date)) &&
+        new Date(a.review.date).toISOString().slice(0, 10) === a.review.date &&
+        a.review.date < today
+      )
+        return 0;
+      return ["underway", "paused"].includes(a.progress)
+        ? 1
+        : a.progress === "planned"
+          ? 2
+          : 3;
+    };
+    const groups = [
+      "Review date passed",
+      "Underway and paused",
+      "Planned",
+      "Exploring",
+      "Completed or stopped",
+    ];
+    groups.forEach((name, index) => {
+      const items = rows
+        .filter((r) => group(r) === index)
+        .sort(
+          (a, b) =>
+            (a.action.review.date || "9999").localeCompare(
+              b.action.review.date || "9999",
+            ) || a.recorded_at.localeCompare(b.recorded_at),
+        );
+      if (!items.length) return;
+      const h = document.createElement("h3");
+      h.className = "ap-group";
+      h.textContent = name;
+      container.append(h);
+      for (const row of items) {
+        const div = document.createElement("article");
+        div.className = "ap-action-row";
+        const content = document.createElement("div"),
+          label = document.createElement("strong"),
+          meta = document.createElement("p");
+        label.textContent = row.action.description;
+        meta.className = "note";
+        meta.textContent =
+          row.action.progress +
+          " · " +
+          row.action.discussion.state.replaceAll("_", " ") +
+          (row.action.purpose ? " · " + row.action.purpose : "");
+        content.append(label, meta);
+        const b = document.createElement("button");
+        b.className = "btn";
+        b.textContent = "Edit";
+        b.onclick = () =>
+          load(row.record_id).catch(() => {
+            $("ap-error").textContent = "This action could not be opened.";
+          });
+        div.append(content, b);
+        container.append(div);
+      }
+    });
   } catch {
     container.textContent =
       "Saved actions could not be loaded. Reload to try again.";
@@ -296,6 +384,7 @@ async function performSave() {
       "",
       "?record=" + encodeURIComponent(result.record_id),
     );
+    selectedRecords.add(result.record_id);
     await list();
     await historyList();
     $("ap-retry").hidden = true;
@@ -394,100 +483,296 @@ $("ap-new").onclick = () => {
   if (dirty && !confirm("Discard unsaved changes and start a new action?"))
     return;
   fill(null);
+  editor(true);
   window.history.replaceState(null, "", location.pathname);
   historyList();
   $("ap-description").focus();
 };
-function renderOutput(target, model) {
+function renderSelections() {
+  const box = $("ap-output-actions");
+  box.replaceChildren();
+  if (!rows.length) {
+    box.textContent = "Save an action first.";
+    return;
+  }
+  for (const row of rows) {
+    const label = document.createElement("label");
+    label.className = "ap-choice ap-action-choice";
+    const c = document.createElement("input");
+    c.type = "checkbox";
+    c.checked = selectedRecords.has(row.record_id);
+    c.dataset.outputRecord = row.record_id;
+    c.onchange = () => {
+      c.checked
+        ? selectedRecords.add(row.record_id)
+        : selectedRecords.delete(row.record_id);
+      clearOutput();
+    };
+    label.append(c, document.createTextNode(row.action.description));
+    box.append(label);
+  }
+}
+for (const b of document.querySelectorAll("[data-purpose]"))
+  b.onclick = () => {
+    purpose = b.dataset.purpose;
+    document
+      .querySelectorAll("[data-purpose]")
+      .forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+    selectedRecords = new Set(
+      rows
+        .filter(
+          (r) =>
+            purpose === "personal_review" ||
+            !["exploring", "completed", "stopped"].includes(r.action.progress),
+        )
+        .map((r) => r.record_id),
+    );
+    document
+      .querySelectorAll("[name=output]")
+      .forEach(
+        (c) =>
+          (c.checked =
+            purpose !== "family_conversation" || c.value === "purpose"),
+      );
+    clearOutput();
+    renderSelections();
+  };
+function renderModel(target, model) {
   target.replaceChildren();
   const h = document.createElement("h1");
   h.textContent = model.title;
   target.append(h);
-  const dl = document.createElement("dl");
-  for (const [key, value] of Object.entries(model)) {
-    if (key === "title") continue;
-    const dt = document.createElement("dt"),
-      dd = document.createElement("dd");
-    dt.textContent = key.replaceAll("_", " ");
-    dd.textContent =
-      typeof value === "object"
-        ? Object.entries(value)
-            .map(([k, v]) => `${k}: ${v}`)
-            .join("\n")
-        : value;
-    dl.append(dt, dd);
+  const intro = document.createElement("p");
+  intro.textContent = model.snapshot_warning;
+  target.append(intro);
+  for (const row of model.items) {
+    const section = document.createElement("section"),
+      dl = document.createElement("dl"),
+      heading = document.createElement("h2");
+    heading.textContent = "Selected action";
+    section.append(heading);
+    for (const unit of row.units) {
+      const dt = document.createElement("dt"),
+        dd = document.createElement("dd");
+      dt.textContent = unit.label;
+      dd.textContent = unit.text;
+      dl.append(dt, dd);
+    }
+    section.append(dl);
+    target.append(section);
   }
-  target.append(dl);
+  const foot = document.createElement("p");
+  foot.textContent =
+    "Prepared " +
+    (model.prepared_at || "now") +
+    " · customer-reported information";
+  target.append(foot);
 }
+function fromPreview(m) {
+  return {
+    title: m.title,
+    snapshot_warning: m.snapshot_warning,
+    prepared_at: m.artefact_disclosure.generated_at,
+    items: m.ordered_sections
+      .flatMap((s) => s.records)
+      .map((r) => ({
+        version_id: r.record_version_id,
+        units: r.semantic_units,
+      })),
+  };
+}
+const outputCall = (operation, payload, extra = {}) =>
+  api("output", { workspace_id: workspace, operation, payload, ...extra }).then(
+    (x) => x.data,
+  );
+const outputError = (e) =>
+  e.code === "OUTPUT_VERSION_CONFLICT"
+    ? "An action changed after preview. Preview again and check it before confirming."
+    : e.code === "OUTPUT_DELIVERY_LIMIT_REACHED" ||
+        e.code === "OUTPUT_DELIVERY_EXPIRED"
+      ? "This delivery has ended. Preview and confirm a fresh copy."
+      : e.code === "OUTPUT_PREVIEW_EXPIRED"
+        ? "This preview has expired. Prepare a fresh preview."
+        : "The output was not confirmed. Your saved actions are unchanged. Retry, or prepare a fresh preview.";
 document
   .querySelectorAll("[name=output]")
   .forEach((c) => (c.onchange = clearOutput));
 $("ap-preview-output").onclick = async () => {
   clearOutput();
-  if (!saved || dirty || pending) {
+  if (dirty || pending) {
     $("ap-output-status").textContent =
-      "Save your changes or open a saved action before preparing an output.";
+      "Save your edits before preparing an output.";
     return;
   }
-  const generation = outputGeneration;
-  try {
-    const prepared = await api("output", {
-      workspace_id: workspace,
-      record_id: saved.record_id,
-      version_id: saved.version_id,
-      fields: [...document.querySelectorAll("[name=output]:checked")].map(
+  if (!selectedRecords.size) {
+    $("ap-output-status").textContent = "Select at least one saved action.";
+    return;
+  }
+  const generation = outputGeneration,
+    chosen = new Set(selectedRecords),
+    fields = new Set(
+      [...document.querySelectorAll("[name=output]:checked")].map(
         (x) => x.value,
       ),
+    ),
+    chosenPurpose = purpose;
+  const current = () => generation === outputGeneration;
+  try {
+    const definitions = await outputCall("output_definition_list", {
+      product_code: "prevent",
     });
-    if (generation !== outputGeneration) return;
-    output = prepared;
-    renderOutput($("ap-output"), output);
+    if (!current()) return;
+    const definition = definitions.definitions.find(
+      (d) => d.definition_code === "PRE_ACTION_PLAN",
+    );
+    if (!definition) throw Error("definition unavailable");
+    const candidates = await outputCall("output_candidates", {
+      product_grant_id: "output_grant_" + workspace,
+      definition_version_id: definition.definition_version_id,
+      purpose_code: chosenPurpose,
+      format_profile: "print",
+      review_window_version_id: null,
+      review_event_version_id: null,
+      operation_nonce: crypto.randomUUID(),
+    });
+    if (!current()) return;
+    if (
+      [...chosen].some(
+        (id) => !candidates.eligible_versions.some((r) => r.record_id === id),
+      )
+    )
+      throw Error("selection unavailable");
+    const optional = [
+      "purpose",
+      "source_detail",
+      "discussion_detail",
+      "review",
+      "effective",
+    ];
+    const choices = candidates.eligible_versions
+      .filter((r) => chosen.has(r.record_id))
+      .map((r) => {
+        const excluded = optional
+          .filter((f) => !fields.has(f))
+          .map((f) => "ap_" + r.record_id + "_" + f);
+        return {
+          record_id: r.record_id,
+          record_version_id: r.record_version_id,
+          choice: excluded.length ? "include_redacted" : "include",
+          semantic_unit_ids: excluded,
+          redaction_reason_code: excluded.length ? "user_choice" : null,
+        };
+      });
+    const prepared = await outputCall("output_preview", {
+      candidate_set_id: candidates.candidate_set_id,
+      purpose_code: chosenPurpose,
+      format_profile: "print",
+      choices,
+      optional_section_choices: [],
+      marked_history_choices: [],
+      identity_sheet: { choice: "exclude", selected_field_ids: [] },
+      permission_confirmation_id: null,
+      locale: "en-GB",
+      date_zone: "Europe/Rome",
+      operation_nonce: crypto.randomUUID(),
+    });
+    if (!current()) return;
+    output = { ...prepared, command: crypto.randomUUID(), receipt: null };
+    renderModel($("ap-output"), fromPreview(prepared.semantic_preview_model));
     $("ap-output").hidden = false;
     $("ap-print").disabled = $("ap-download").disabled = false;
     $("ap-output-status").textContent =
-      "Selected saved version ready. Review it before printing or downloading.";
-  } catch {
-    $("ap-output-status").textContent =
-      "This output could not be prepared. No information has been released.";
+      "Preview ready. Confirm and print or download this selection. Later edits will not rewrite the confirmed snapshot.";
+  } catch (e) {
+    if (current()) $("ap-output-status").textContent = outputError(e);
   }
 };
-// Move the print document outside the shell; print CSS excludes all other content.
+// Confirmation and delivery are performed behind the chosen print/download action.
+async function deliver(kind) {
+  if (!output || dirty || pending || outputBusy) return;
+  outputBusy = true;
+  const prepared = output,
+    generation = outputGeneration;
+  try {
+    if (!prepared.receipt)
+      prepared.receipt = await outputCall(
+        "output_confirmation",
+        {
+          output_preview_token: prepared.output_preview_token,
+          explicit_confirmation: true,
+        },
+        { idempotency_key: prepared.command },
+      );
+    if (generation !== outputGeneration) return;
+    if (!prepared.receipt.delivery_handle) throw Error("still processing");
+    const receipt = prepared.receipt;
+    const result = await outputCall(
+      kind === "print" ? "output_print_view" : "output_delivery",
+      { delivery_handle: receipt.delivery_handle },
+      { output_snapshot_id: receipt.output_snapshot_id },
+    );
+    if (generation !== outputGeneration) return;
+    delivered = JSON.parse(result.artefact.visible_text);
+    renderModel($("ap-output"), delivered);
+    $("ap-output-status").textContent =
+      "Confirmed snapshot " +
+      receipt.output_snapshot_id +
+      ". Saved action versions remain unchanged.";
+    if (kind === "print") {
+      preparePrint();
+      window.print();
+    } else {
+      const u = URL.createObjectURL(
+          new Blob([result.artefact.html], { type: "text/html" }),
+        ),
+        a = document.createElement("a");
+      a.href = u;
+      a.download = "heartfirst-action-plan-selected.html";
+      document.body.append(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(u), 1000);
+    }
+    await outputCall(
+      "output_delivery_acknowledgement",
+      {
+        delivery_handle: receipt.delivery_handle,
+        acknowledgement:
+          kind === "print" ? "print_view_opened" : "download_started",
+      },
+      { output_snapshot_id: receipt.output_snapshot_id },
+    ).catch(() => {});
+  } catch (e) {
+    if (generation === outputGeneration) {
+      delivered = null;
+      $("ap-print-document").replaceChildren();
+      $("ap-output-status").textContent = outputError(e);
+    }
+  } finally {
+    outputBusy = false;
+  }
+}
 document.body.append($("ap-print-document"));
 function preparePrint() {
   const p = $("ap-print-document");
-  if (output && !dirty && !pending) {
-    renderOutput(p, output);
-  } else {
+  if (delivered && !dirty && !pending) renderModel(p, delivered);
+  else {
     p.replaceChildren();
     const h = document.createElement("h1");
-    h.textContent = "Choose your Action Plan output first";
+    h.textContent = "Confirm your selected Action Plan output first";
     const t = document.createElement("p");
     t.textContent =
-      "In Carry, preview the selected saved information, then print.";
+      "In Print, preview the selected saved information, then choose Confirm and print.";
     p.append(h, t);
   }
 }
 window.addEventListener("beforeprint", preparePrint);
 window.addEventListener("afterprint", () => {
   $("ap-print-document").replaceChildren();
+  delivered = null;
 });
-$("ap-print").onclick = () => {
-  preparePrint();
-  window.print();
-};
-$("ap-download").onclick = () => {
-  if (!output || dirty || pending) return;
-  const u = URL.createObjectURL(
-      new Blob([JSON.stringify(output, null, 2)], { type: "application/json" }),
-    ),
-    a = document.createElement("a");
-  a.href = u;
-  a.download = "heartfirst-action-plan-selected.json";
-  document.body.append(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(u), 1000);
-};
+$("ap-print").onclick = () => deliver("print");
+$("ap-download").onclick = () => deliver("download");
 window.addEventListener("beforeunload", (e) => {
   if (dirty || pending || busy) {
     e.preventDefault();
@@ -513,6 +798,9 @@ if (initial) {
     fill(s);
     await historyList();
     showTab("do");
+    editor(true);
+    selectedRecords.add(s.record_id);
+    renderSelections();
   } catch {
     $("ap-error").textContent =
       "The requested action is unavailable. No other action was opened.";

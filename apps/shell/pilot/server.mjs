@@ -105,7 +105,7 @@ async function api(url, body) {
   if (op === "save")
     return json(await runtime.service.save({ ...body, credential }));
   if (op === "output")
-    return json(await runtime.service.output(req, body.fields));
+    return json(await runtime.outputs.invoke({ ...body, credential }));
   return json({ code: "NOT_FOUND" }, 404);
 }
 const server = createServer(async (req, res) => {
@@ -182,13 +182,16 @@ const server = createServer(async (req, res) => {
     });
     res.end(Buffer.from(await response.arrayBuffer()));
   } catch (error) {
-    const code = [
-      "VERSION_CONFLICT",
-      "IDEMPOTENCY_CONFLICT",
-      "ACTION_INVALID",
-    ].includes(error.code)
+    const outputCode = /^OUTPUT_[A-Z_]+$/.test(error.code ?? "")
       ? error.code
-      : "ACTION_UNAVAILABLE";
+      : null;
+    const code =
+      outputCode ??
+      (["VERSION_CONFLICT", "IDEMPOTENCY_CONFLICT", "ACTION_INVALID"].includes(
+        error.code,
+      )
+        ? error.code
+        : "ACTION_UNAVAILABLE");
     res.writeHead(
       code.endsWith("CONFLICT") ? 409 : code === "ACTION_INVALID" ? 400 : 403,
       { "Content-Type": "application/json", "Cache-Control": "no-store" },
